@@ -43,6 +43,9 @@
 #include "executables/softmodem-common.h"
 #include "../../../nfapi/oai_integration/vendor_ext.h"
 
+#include "common/utils/LATSEQ/latseq.h"
+
+
 ////////////////////////////////////////////////////////
 /////* DLSCH MAC PDU generation (6.1.2 TS 38.321) */////
 ////////////////////////////////////////////////////////
@@ -1228,6 +1231,7 @@ void post_process_dlsch(gNB_MAC_INST *nr_mac, post_process_pdsch_t *pdsch, NR_UE
     /* we do not have to do anything, since we do not require to get data
      * from RLC or encode MAC CEs. The TX_req structure is filled below
      * or copy data to FAPI structures */
+    LATSEQ_P("D mac.retx--mac.dci", "::fm%u.sl%u.hqpid%u.hqround%u", frame, slot, current_harq_pid, harq->round);
     LOG_D(NR_MAC,
           "%d.%2d DL retransmission RNTI %04x HARQ PID %d round %d NDI %d\n",
           frame,
@@ -1302,6 +1306,7 @@ void post_process_dlsch(gNB_MAC_INST *nr_mac, post_process_pdsch_t *pdsch, NR_UE
                 lcid,
                 ndata,
                 bufEnd-buf-sizeof(NR_MAC_SUBHEADER_LONG));
+          LATSEQ_P("D mac.rlcreceived--mac.hdr", "::RMbuf%u.fm%u.sl%u.hqpid%u.rnti%u", (char *)buf+sizeof(NR_MAC_SUBHEADER_LONG), frame, slot, current_harq_pid, rnti);
 
           if (len == 0)
             break;
@@ -1315,6 +1320,8 @@ void post_process_dlsch(gNB_MAC_INST *nr_mac, post_process_pdsch_t *pdsch, NR_UE
           dlsch_total_bytes += len;
           lcid_bytes += len;
           sdus += 1;
+          LATSEQ_P("D mac.hdr--mac.dci", "::RMbuf%u.fm%u.sl%u.hqpid%u.hqround%u.mcs%u.TBS%u.rnti%u.macpdusize%u", buf-len, frame, slot, current_harq_pid, harq->round, sched_pdsch->mcs, sched_pdsch->tb_size, rnti, len+sizeof(NR_MAC_SUBHEADER_LONG));
+          LATSEQ_P("D mac.hdr--mac.retx", "::RMbuf%u.hqpid%u.mcs%u.TBS%u.rnti%u.macpdusize%u", buf-len, current_harq_pid, sched_pdsch->mcs, sched_pdsch->tb_size, rnti, len+sizeof(NR_MAC_SUBHEADER_LONG));
         }
 
         UE->mac_stats.dl.lc_bytes[lcid] += lcid_bytes;

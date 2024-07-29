@@ -39,8 +39,14 @@
 #include "common/utils/LOG/vcd_signal_dumper.h"
 #include "common/utils/LOG/log.h"
 #include <syscall.h>
+<<<<<<< HEAD
 // #define DEBUG_ULSCH_DECODING
 // #define gNB_DEBUG_TRACE
+=======
+#include "common/utils/LATSEQ/latseq.h"
+//#define DEBUG_ULSCH_DECODING
+//#define gNB_DEBUG_TRACE
+>>>>>>> d79de10533 (Added LatSeq points to layers)
 
 #define OAI_UL_LDPC_MAX_NUM_LLR 27000 // 26112 // NR_LDPC_NCOL_BG1*NR_LDPC_ZMAX = 68*384
 // #define DEBUG_CRC
@@ -299,9 +305,16 @@ int nr_ulsch_decoding(PHY_VARS_gNB *phy_vars_gNB,
         memcpy(harq_process->b + offset,
                harq_process->c[r],
                (harq_process->K >> 3) - (harq_process->F >> 3) - ((harq_process->C > 1) ? 3 : 0));
+        LATSEQ_P("U phy.CBdec--phy.TBdec","::fm%u.sl%u.hqpid%u.segmentnb%u.rnti%u", ulsch->frame, nr_tti_rx, ulsch->harq_pid, r, ulsch->rnti);
       } else {
         LOG_D(PHY, "uplink segment error %d/%d\n", r, harq_process->C);
         LOG_D(PHY, "ULSCH %d in error\n", ULSCH_id);
+        if (harq_process->round == 3) {
+          LATSEQ_P("U phy.CBdec--phy.retxdrop","::fm%u.sl%u.hqpid%u.segmentnb%u.rnti%u", ulsch->frame, nr_tti_rx, ulsch->harq_pid, r, ulsch->rnti);
+        } else {
+          LATSEQ_P("U phy.CBdec--phy.retxdecfail","::fm%u.sl%u.hqpid%u.segmentnb%u.rnti%u", ulsch->frame, nr_tti_rx, ulsch->harq_pid, r, ulsch->rnti, harq_process->round);
+          LATSEQ_P("U phy.retxdecfail--phy.prachpucch","::hqpid%u.rnti%u", ulsch->harq_pid, ulsch->rnti);
+        }
       }
       offset += ((harq_process->K >> 3) - (harq_process->F >> 3) - ((harq_process->C > 1) ? 3 : 0));
 

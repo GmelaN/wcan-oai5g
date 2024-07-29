@@ -33,6 +33,7 @@
 #include "rlc.h"
 #include "tun_if.h"
 #include "nr_sdap.h"
+#include "common/utils/LATSEQ/latseq.h"
 
 #define NO_SDAP_HEADER 0
 
@@ -90,6 +91,7 @@ static bool nr_sdap_tx_entity(nr_sdap_entity_t *entity,
                               const uint32_t *destinationL2Id,
                               const uint8_t qfi,
                               const bool rqi) {
+  LATSEQ_P("D sdap.pdu--pdcp.hdr", "::sdappdusize%u.SPbuf%u.ueid%u", sdu_buffer_size, sdu_buffer, entity->ue_id);
   /* The offset of the SDAP header, it might be 0 if has_sdap_tx is not true in the pdcp entity. */
   int offset=0;
   bool ret = false;
@@ -252,6 +254,7 @@ static void nr_sdap_rx_entity(nr_sdap_entity_t *entity,
     // very very dirty hack gloabl var N3GTPUInst
     instance_t inst = *N3GTPUInst;
     gtpv1uSendDirect(inst, ue_id, pdusession_id, gtp_buf, gtp_len, false, false);
+    LATSEQ_P("U sdap.sdu--gtp.out", "::sdapsdusize%u.ueid%u.PSbuf%u", size-offset, ue_id, buf);
   } else { //nrUE
     /*
      * TS 37.324 5.2 Data transfer
