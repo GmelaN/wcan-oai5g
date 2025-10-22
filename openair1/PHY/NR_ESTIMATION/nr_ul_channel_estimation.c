@@ -801,21 +801,14 @@ int nr_srs_channel_estimation(
     fd_cdm = 2;
   }
 
-  c16_t srs_ls_estimated_channel[frame_parms->ofdm_symbol_size * (1 << srs_pdu->num_symbols)];
-  uint8_t mem_offset = ((16 - ((intptr_t)&srs_estimated_channel_freq[0][0][subcarrier_offset + nr_srs_info->k_0_p[0][0]])) & 0xF)
-                       >> 2; // >> 2 <=> /sizeof(int32_t)
+  // Channel estimation based on least square method
 
-  // filt16_end is {4096,8192,8192,8192,12288,16384,16384,16384,0,0,0,0,0,0,0,0}
-  // The End of OFDM symbol corresponds to the position of last 16384 in the filter
-  // The c16multaddVectRealComplex applies the remaining 8 zeros of filter, therefore, to avoid a buffer overflow,
-  // we added 8 in the array size
-  c16_t srs_est[frame_parms->ofdm_symbol_size * (1 << srs_pdu->num_symbols) + mem_offset + 8] __attribute__((aligned(32)));
-  c16_t ls_estimated = {0};
+  c16_t srs_ls_estimated_channel[frame_parms->nb_antennas_rx][N_ap][frame_parms->ofdm_symbol_size * (1 << srs_pdu->num_symbols)];
+  delay_t delay = {0};
 
   for (int ant = 0; ant < frame_parms->nb_antennas_rx; ant++) {
     for (int p_index = 0; p_index < N_ap; p_index++) {
-      memset(srs_ls_estimated_channel, 0, frame_parms->ofdm_symbol_size * (1 << srs_pdu->num_symbols) * sizeof(c16_t));
-      memset(srs_est, 0, (frame_parms->ofdm_symbol_size * (1 << srs_pdu->num_symbols) + mem_offset) * sizeof(c16_t));
+      memset(srs_ls_estimated_channel[ant][p_index], 0, frame_parms->ofdm_symbol_size * (1 << srs_pdu->num_symbols) * sizeof(c16_t));
 
 #ifdef SRS_DEBUG
       LOG_I(NR_PHY, "====================== UE port %d --> gNB Rx antenna %i ======================\n", p_index, ant);
@@ -826,8 +819,7 @@ int nr_srs_channel_estimation(
         subcarrier -= frame_parms->ofdm_symbol_size;
       }
 
-      c16_t *srs_estimated_channel16 = &srs_est[subcarrier + mem_offset];
-
+      c16_t ls_estimated = {0};
       for (int k = 0; k < M_sc_b_SRS; k++) {
         if (k % fd_cdm == 0) {
           ls_estimated = (c16_t){0, 0};
@@ -849,7 +841,9 @@ int nr_srs_channel_estimation(
           }
         }
 
-        srs_ls_estimated_channel[subcarrier] = ls_estimated;
+        for (int ktc = 0; ktc < K_TC; ktc++) {
+          srs_ls_estimated_channel[ant][p_index][subcarrier + ktc] = ls_estimated;
+        }
 
 #ifdef SRS_DEBUG
         int subcarrier_log = subcarrier - subcarrier_offset;
@@ -871,7 +865,51 @@ int nr_srs_channel_estimation(
               ls_estimated.i);
 #endif
 
+        // Subcarrier increment
+        subcarrier += K_TC;
+        if (subcarrier >= frame_parms->ofdm_symbol_size) {
+          subcarrier -= frame_parms->ofdm_symbol_size;
+        }
+      }
+
+      // Delay estimation
+      c16_t ch_estimates_time[frame_parms->ofdm_symbol_size] __attribute__((aligned(32)));
+      nr_est_delay(frame_parms->ofdm_symbol_size, srs_ls_estimated_channel[ant][p_index], ch_estimates_time, &delay);
+    }
+  }
+
+  // Interpolation of LS estimates
+
+  uint8_t mem_offset = ((16 - ((intptr_t)&srs_estimated_channel_freq[0][0][subcarrier_offset + nr_srs_info->k_0_p[0][0]])) & 0xF)
+                     >> 2; // >> 2 <=> /sizeof(int32_t)
+
+  // filt16_end is {4096,8192,8192,8192,12288,16384,16384,16384,0,0,0,0,0,0,0,0}
+  // The End of OFDM symbol corresponds to the position of last 16384 in the filter
+  // The c16multaddVectRealComplex applies the remaining 8 zeros of filter, therefore, to avoid a buffer overflow,
+  // we added 8 in the array size
+  c16_t srs_est[frame_parms->ofdm_symbol_size * (1 << srs_pdu->num_symbols) + mem_offset + 8] __attribute__((aligned(32)));
+
+  int delay_idx = get_delay_idx(delay.est_delay, MAX_DELAY_COMP);
+  const c16_t *srs_delay_table = frame_parms->delay_table[delay_idx];
+
+  for (int ant = 0; ant < frame_parms->nb_antennas_rx; ant++) {
+    for (int p_index = 0; p_index < N_ap; p_index++) {
+
+      memset(srs_est, 0, (frame_parms->ofdm_symbol_size * (1 << srs_pdu->num_symbols) + mem_offset) * sizeof(c16_t));
+
+      uint16_t subcarrier = subcarrier_offset + nr_srs_info->k_0_p[p_index][0];
+      if (subcarrier >= frame_parms->ofdm_symbol_size) {
+        subcarrier -= frame_parms->ofdm_symbol_size;
+      }
+
+      c16_t *srs_estimated_channel16 = &srs_est[subcarrier + mem_offset];
+
+      for (int k = 0; k < M_sc_b_SRS; k++) {
+
         const uint16_t sc_offset = subcarrier + mem_offset;
+
+        // Apply delay
+        c16_t ls_estimated = c16mulShift(srs_ls_estimated_channel[ant][p_index][subcarrier], srs_delay_table[subcarrier], 8);
 
         // Channel interpolation
         if (srs_pdu->comb_size == 0) {
@@ -923,6 +961,23 @@ int nr_srs_channel_estimation(
 
       } // for (int k = 0; k < M_sc_b_SRS; k++)
 
+      // Revert delay
+      int inv_delay_idx = get_delay_idx(-delay.est_delay, MAX_DELAY_COMP);
+      const c16_t *srs_inv_delay_table = frame_parms->delay_table[inv_delay_idx];
+      subcarrier = subcarrier_offset + nr_srs_info->k_0_p[p_index][0];
+      if (subcarrier >= frame_parms->ofdm_symbol_size) {
+        subcarrier -= frame_parms->ofdm_symbol_size;
+      }
+      c16_t *srs_ch = &srs_est[mem_offset];
+      for (int k = 0; k < K_TC * M_sc_b_SRS; k++) {
+        srs_ch[subcarrier] = c16mulShift(srs_ch[subcarrier], srs_inv_delay_table[subcarrier], 8);
+        // Subcarrier increment
+        subcarrier++;
+        if (subcarrier >= frame_parms->ofdm_symbol_size) {
+          subcarrier -= frame_parms->ofdm_symbol_size;
+        }
+      }
+
       memcpy(srs_estimated_channel_freq[ant][p_index],
              &srs_est[mem_offset],
              (frame_parms->ofdm_symbol_size * (1 << srs_pdu->num_symbols)) * sizeof(c16_t));
@@ -947,8 +1002,8 @@ int nr_srs_channel_estimation(
         LOG_I(NR_PHY,
               "(%4i) %6i\t%6i  |  %6i\t%6i  |  %6i\t%6i\n",
               subcarrier_log,
-              srs_ls_estimated_channel[subcarrier].r,
-              srs_ls_estimated_channel[subcarrier].i,
+              srs_ls_estimated_channel[ant][p_index][subcarrier].r,
+              srs_ls_estimated_channel[ant][p_index][subcarrier].i,
               srs_estimated_channel_freq[ant][p_index][subcarrier].r,
               srs_estimated_channel_freq[ant][p_index][subcarrier].i,
               srs_received_noise[ant][subcarrier].r,
