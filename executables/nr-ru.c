@@ -786,7 +786,7 @@ void tx_rf(RU_t *ru, int frame,int slot, uint64_t timestamp)
 
   VCD_SIGNAL_DUMPER_DUMP_VARIABLE_BY_NAME(VCD_SIGNAL_DUMPER_VARIABLES_TRX_TST, (timestamp + ru->ts_offset) & 0xffffffff);
   VCD_SIGNAL_DUMPER_DUMP_FUNCTION_BY_NAME(VCD_SIGNAL_DUMPER_FUNCTIONS_TRX_WRITE, 1);
-  LATSEQ_P("D phy.ant--phy.SOUTHout", "::fm%u.sl%u", frame, slot);
+  LATSEQ_P("D phy.usrp_prepared--phy.tx_sample_out", "::fm%u.sl%u", frame, slot);
   // prepare tx buffer pointers
   uint32_t txs = ru->rfdevice.trx_write_func(&ru->rfdevice,
                                              timestamp + ru->ts_offset - sf_extension,
@@ -794,7 +794,7 @@ void tx_rf(RU_t *ru, int frame,int slot, uint64_t timestamp)
                                              siglen + sf_extension,
                                              nt,
                                              flags);
-  LATSEQ_P("D phy.SOUTHout--phy.out", "::fm%u.sl%u", frame, slot);
+  LATSEQ_P("D phy.tx_sample_out--phy.out", "::fm%u.sl%u", frame, slot);
   LOG_D(PHY,
         "[TXPATH] RU %d tx_rf, writing to TS %lu, %d.%d, unwrapped_frame %d, slot %d, flags %d, siglen+sf_extension %d, "
         "returned %d, E %f\n",
@@ -978,7 +978,7 @@ void ru_tx_func(void *param)
   if (ru->fh_north_asynch_in == NULL && ru->feptx_ofdm)
     ru->feptx_ofdm(ru, frame_tx, slot_tx);
 
-  LATSEQ_P("D phy.ofdmidft--phy.ant", "::fm%u.sl%u", frame_tx, slot_tx);
+  LATSEQ_P("D phy.ifft--phy.usrp_prepared", "::fm%u.sl%u", frame_tx, slot_tx);
 
   if (ru->fh_north_asynch_in == NULL && ru->fh_south_out)
     ru->fh_south_out(ru, frame_tx, slot_tx, info->timestamp_tx);

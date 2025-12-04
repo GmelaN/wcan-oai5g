@@ -1249,7 +1249,7 @@ int nr_rx_pusch_tp(PHY_VARS_gNB *gNB,
                              rel15_ul->ul_dmrs_symb_pos,
                              rel15_ul->rb_size);
 
-  LATSEQ_P("U phy.CHest--phy.rbscalvl", "::fm%u.sl%u.hqpid%u.nbantrx%u.rnti%u", frame, slot, harq_pid, frame_parms->nb_antennas_rx, rel15_ul->rnti);
+  LATSEQ_P("U phy.CHest--phy.symbolproc", "::fm%u.sl%u.hqpid%u.nbantrx%u.rnti%u.nblayers%u.nbsymbols%u", frame, slot, harq_pid, frame_parms->nb_antennas_rx, rel15_ul->rnti, rel15_ul->nrOfLayers, rel15_ul->nr_of_symbols);
   stop_meas(&gNB->ulsch_channel_estimation_stats);
 
   start_meas(&gNB->rx_pusch_init_stats);
@@ -1369,7 +1369,6 @@ int nr_rx_pusch_tp(PHY_VARS_gNB *gNB,
   if (pusch_vars->log2_maxh < 0)
     pusch_vars->log2_maxh = 0;
 
-  LATSEQ_P("U phy.rbscalvl--phy.symbolproc", "::fm%u.sl%u.hqpid%u.nbantrx%u.rnti%u", frame, slot, harq_pid, frame_parms->nb_antennas_rx, rel15_ul->rnti);
   stop_meas(&gNB->rx_pusch_init_stats);
 
   start_meas(&gNB->rx_pusch_symbol_processing_stats);
@@ -1611,7 +1610,7 @@ int nr_rx_pusch_tp(PHY_VARS_gNB *gNB,
 #endif
 
   join_task_ans(&ans);
-  LATSEQ_P("U phy.symbolproc--phy.CBdec", "::fm%u.sl%u.hqpid%u.rnti%u.nbsymbols%u", frame, slot, harq_pid, rel15_ul->rnti, rel15_ul->nr_of_symbols);
+  LATSEQ_P("U phy.symbolproc--phy.CBdec", "::fm%u.sl%u.hqpid%u.rnti%u.nbsymbols%u.nbantennas%u", frame, slot, harq_pid, rel15_ul->rnti, rel15_ul->nr_of_symbols, frame_parms->nb_antennas_rx);
   stop_meas(&gNB->rx_pusch_symbol_processing_stats);
 
   // Copy the data to the scope. This cannot be performed in one call to gNBscopeCopy because the data is not contiguous in the

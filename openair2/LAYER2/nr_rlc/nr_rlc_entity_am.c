@@ -1660,6 +1660,7 @@ static int generate_retx_pdu(nr_rlc_entity_am_t *entity, char *buffer,
   entity->common.stats.txpdu_retx_pkts++;
   entity->common.stats.txpdu_retx_bytes += ret_size;
 
+  LATSEQ_P("D rlc.retx--TODO", "::sn%u", sdu->sdu->sn);
   return ret_size;
 //  return serialize_sdu(entity, sdu, buffer, size, p);
 }
@@ -1753,7 +1754,7 @@ static int generate_tx_pdu(nr_rlc_entity_am_t *entity, char *buffer, int size)
     entity->force_poll = 0;
   }
   int ret_size = serialize_sdu(entity, sdu, buffer, size, p);
-  LATSEQ_P("D rlc.seg--mac.rlcreceived", "::rlcsegsize%u.Rbuf%u.sn%u.so%u.RMbuf%u", ret_size, sdu->sdu, sdu->sdu->sn, sdu->so, buffer);
+  LATSEQ_P("D rlc.seg--mac.rlcreceived", "::rlcsegsize%u.R1buf%u.R2buf%u.sn%u.so%u.RMbuf%u", ret_size, sdu, sdu->sdu, sdu->sdu->sn, sdu->so, buffer);
 
   entity->common.stats.txpdu_pkts++;
   entity->common.stats.txpdu_bytes += ret_size;
@@ -1866,6 +1867,8 @@ void nr_rlc_entity_am_recv_sdu(nr_rlc_entity_t *_entity,
 
   if (entity->common.avg_time_is_on)
     sdu->sdu->time_of_arrival = time_average_now();
+
+  LATSEQ_P("D rlc.buffer--rlc.seg", "::PRbuf%u.R1buf%u.R2buf%u.dl_bs%u", buffer, sdu, sdu->sdu, entity->common.bstatus.tx_size);
 }
 
 /*************************************************************************/

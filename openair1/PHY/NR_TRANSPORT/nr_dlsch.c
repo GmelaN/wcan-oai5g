@@ -625,12 +625,12 @@ static int do_one_dlsch(unsigned char *input_ptr, PHY_VARS_gNB *gNB, NR_gNB_DLSC
     }
 #endif
 
-    LATSEQ_P("D phy.scrambled--phy.modulated", "::fm%u.sl%u.codeword%u.rnti%u", dlsch->harq_process->frame, slot, codeWord, rel15->rnti);
+    LATSEQ_P("D phy.scrambled--phy.modulated", "::sl%u.codeword%u.rnti%u", slot, codeWord, rel15->rnti);
     stop_meas(dlsch_scrambling_stats);
     /// Modulation
     start_meas(dlsch_modulation_stats);
     nr_modulation(scrambled_output, encoded_length, Qm, (int16_t *)mod_symbs[codeWord]);
-    LATSEQ_P("D phy.modulated--phy.pdschgeneration", "::fm%u.sl%u.codeword%u.qm%u.rnti%u", dlsch->harq_process->frame, slot, codeWord, Qm, rel15->rnti);
+    LATSEQ_P("D phy.modulated--phy.re_mapping_exit", "::sl%u.codeword%u.qm%u.rnti%u", slot, codeWord, Qm, rel15->rnti);
     VCD_SIGNAL_DUMPER_DUMP_FUNCTION_BY_NAME(VCD_SIGNAL_DUMPER_FUNCTIONS_gNB_PDSCH_MODULATION, 0);
     stop_meas(dlsch_modulation_stats);
 #ifdef DEBUG_DLSCH
@@ -768,7 +768,7 @@ static int do_one_dlsch(unsigned char *input_ptr, PHY_VARS_gNB *gNB, NR_gNB_DLSC
     }
     stop_meas(&gNB->dlsch_precoding_stats);
   }
-  LATSEQ_P("D phy.pdschgeneration--phy.rotated", "::fm%u.sl%u.nbant%u.rnti%u", dlsch->harq_process->frame, slot, frame_parms->nb_antennas_tx, rel15->rnti);
+  LATSEQ_P("D phy.re_mapping_exit--phy.rotated", "::sl%u.nbant%u.rnti%u", slot, frame_parms->nb_antennas_tx, rel15->rnti);
   stop_meas(&gNB->dlsch_pdsch_generation_stats);
   /* output and its parts for each dlsch should be aligned on 64 bytes (or 8 * 64 bits)
    * should remain a multiple of 8 * 64 with enough offset to fit each dlsch
