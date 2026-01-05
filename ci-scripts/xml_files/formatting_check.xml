@@ -21,18 +21,12 @@
 
 -->
 <testCaseList>
-	<htmlTabRef>formatting-tab</htmlTabRef>
-	<htmlTabName>License and Formatting Checks</htmlTabName>
-	<htmlTabIcon>wrench</htmlTabIcon>
-	<TestCaseRequestedList>
- 000002
-	</TestCaseRequestedList>
-	<TestCaseExclusionList></TestCaseExclusionList>
-
-	<testCase id="000002">
-		<class>LicenceAndFormattingCheck</class>
-		<desc>License and Formatting Checks</desc>
-		<node>obelix</node>
-	</testCase>
-
+  <htmlTabRef>formatting-tab</htmlTabRef>
+  <htmlTabName>License and Formatting Checks</htmlTabName>
+  <htmlTabIcon>wrench</htmlTabIcon>
+  <testCase>
+    <class>LicenceAndFormattingCheck</class>
+    <desc>License and Formatting Checks</desc>
+    <node>obelix</node>
+  </testCase>
 </testCaseList>

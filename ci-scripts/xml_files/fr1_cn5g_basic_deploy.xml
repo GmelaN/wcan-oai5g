@@ -21,18 +21,12 @@
 
 -->
 <testCaseList>
-        <htmlTabRef>cn5g-start-tab</htmlTabRef>
-        <htmlTabName>CN5G-Start</htmlTabName>
-        <htmlTabIcon>log-in</htmlTabIcon>
-        <TestCaseRequestedList>
-                000100
-        </TestCaseRequestedList>
-        <TestCaseExclusionList>
-        </TestCaseExclusionList>
-
-        <testCase id="000100">
-                <class>DeployCoreNetwork</class>
-                <desc>Initialize 5G Core</desc>
-                <cn_id>matix-cn5g</cn_id>
-        </testCase>
+  <htmlTabRef>cn5g-start-tab</htmlTabRef>
+  <htmlTabName>CN5G-Start</htmlTabName>
+  <htmlTabIcon>log-in</htmlTabIcon>
+  <testCase>
+    <class>DeployCoreNetwork</class>
+    <desc>Initialize 5G Core</desc>
+    <cn_id>matix-cn5g</cn_id>
+  </testCase>
 </testCaseList>
