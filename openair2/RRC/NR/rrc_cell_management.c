@@ -27,6 +27,7 @@
 #include "common/utils/alg/find.h" // for find_if
 #include "common/utils/ds/seq_arr.h" // for seq_arr_t
 #include "common/utils/LOG/log.h" // for LOG_I, LOG_W, LOG_E
+#include "openair2/F1AP/f1ap_ids.h" // for f1_ue_data_t, cu_get_f1_ue_data, cu_exists_f1_ue_data
 #include "asn_application.h" // for ASN_STRUCT_FREE
 #include "NR_MIB.h" // for asn_DEF_NR_MIB
 #include "NR_SIB1.h" // for asn_DEF_NR_SIB1
@@ -191,6 +192,150 @@ void rrc_rm_cell_from_du(seq_arr_t *cells, nr_rrc_cell_container_t *cell)
     LOG_I(NR_RRC, "Removing cell %lu from DU cells array\n", cell->info.cell_id);
     seq_arr_erase(cells, cell_ptr);
   }
+}
+
+/** @brief Get serving cell from UE's serving_cells array by serving_cell_id
+ * @param[in] ue UE context
+ * @param[in] serving_cell_id ServCellIndex (0 = PCell, 1-31 = SCell)
+ * @return Pointer to serving cell entry, or NULL if not found */
+ue_serving_cell_t *rrc_get_ue_serving_cell_by_id(const gNB_RRC_UE_t *ue, uint8_t serving_cell_id)
+{
+  DevAssert(ue);
+
+  FOR_EACH_SEQ_ARR(ue_serving_cell_t *, scell, &ue->serving_cells) {
+    if (scell->serving_cell_id == serving_cell_id)
+      return scell;
+  }
+  return NULL;
+}
+
+
+/** @brief Add a new serving cell to UE's serving_cells array
+ * @param[in] rrc RRC instance (needed to lookup cell and get assoc_id)
+ * @param[in] ue UE context
+ * @param[in] nci NR Cell Identity (cell_id)
+ * @param[in] serving_cell_id ServCellIndex (0 = PCell, 1-31 = SCell)
+ * @return Pointer to the added serving cell entry, or NULL on error
+ * @note Assumes serving_cells array is already initialized.
+ *       If serving_cell_id already exists with same nci, returns existing (no-op).
+ *       If serving_cell_id exists with different nci, returns NULL (rejects update).
+ *       Enforces maximum of RRC_MAX_NUM_SERVING_CELLS items.
+ *       Caches PCell pointer for O(1) access. */
+ue_serving_cell_t *rrc_add_ue_serving_cell(gNB_RRC_UE_t *ue, const nr_rrc_cell_container_t *cell, uint8_t serving_cell_id)
+{
+  DevAssert(ue);
+  DevAssert(serving_cell_id >= 0 && serving_cell_id < RRC_MAX_NUM_SERVING_CELLS);
+
+  // Check maximum number of items in list
+  size_t current_count = seq_arr_size(&ue->serving_cells);
+  if (current_count >= RRC_MAX_NUM_SERVING_CELLS) {
+    LOG_E(NR_RRC, "Maximum number of serving cells (%d) reached\n", RRC_MAX_NUM_SERVING_CELLS);
+    return NULL;
+  }
+
+  // Check if serving cell with this serving_cell_id already exists
+  ue_serving_cell_t *existing = rrc_get_ue_serving_cell_by_id(ue, serving_cell_id);
+  if (existing != NULL) {
+    // If it's the same nci, return existing
+    if (existing->nci == cell->info.cell_id) {
+      LOG_D(NR_RRC, "Serving cell %d already has cell %ld\n", serving_cell_id, cell->info.cell_id);
+      return existing;
+    }
+    // Reject if already exists with different nci
+    LOG_E(NR_RRC, "Serving cell with serving_cell_id %d already exists with different nci\n", serving_cell_id);
+    return NULL;
+  }
+
+  // Add new serving cell entry
+  LOG_I(NR_RRC,
+        "Adding new %s (cell %ld, assoc_id %d)\n",
+        serving_cell_id == RRC_PCELL_INDEX ? "PCell" : "SCell",
+        cell->info.cell_id,
+        cell->assoc_id);
+  ue_serving_cell_t new_cell = {.nci = cell->info.cell_id, .serving_cell_id = serving_cell_id, .assoc_id = cell->assoc_id};
+  seq_arr_push_back(&ue->serving_cells, &new_cell, sizeof(ue_serving_cell_t));
+
+  // Cache PCell pointer for O(1) access
+  if (serving_cell_id == RRC_PCELL_INDEX) {
+    ue->pcell = (nr_rrc_cell_container_t *)cell;
+    DevAssert(ue->pcell != NULL);
+  }
+
+  return rrc_get_ue_serving_cell_by_id(ue, serving_cell_id);
+}
+
+/** @brief Remove serving cells that belong to a specific DU
+ * @param[in] ue UE context
+ * @param[in] assoc_id Association ID of the DU
+ * @note Removes all serving cells (including PCell) that belong to the specified DU.
+ *       Clears cached PCell pointer if PCell is removed.
+ *       Uses stored assoc_id for O(k) comparison without cell lookup. */
+void rrc_remove_ue_scells_from_du(gNB_RRC_UE_t *ue, sctp_assoc_t assoc_id)
+{
+  DevAssert(ue);
+  LOG_I(NR_RRC, "Removing SCells from DU (assoc_id=%d) for UE %d\n", assoc_id, ue->rrc_ue_id);
+
+  // Collect indices of SCells to delete (don't modify array while iterating)
+  uint32_t indices_to_delete[RRC_MAX_NUM_SERVING_CELLS];
+  size_t num_to_delete = 0;
+  uint32_t index = 0;
+  bool pcell_removed = false;
+
+  FOR_EACH_SEQ_ARR (ue_serving_cell_t *, scell, &ue->serving_cells) {
+    // Use stored assoc_id for direct comparison
+    if (scell->assoc_id == assoc_id) {
+      indices_to_delete[num_to_delete++] = index;
+      // Check if PCell is being removed
+      if (scell->serving_cell_id == RRC_PCELL_INDEX) {
+        pcell_removed = true;
+      }
+    }
+    index++;
+  }
+
+  // Now delete the collected serving cells from end to beginning for safety
+  for (size_t i = num_to_delete; i > 0; i--) {
+    uint32_t idx = indices_to_delete[i - 1];
+    void *it = seq_arr_at(&ue->serving_cells, idx);
+    seq_arr_erase(&ue->serving_cells, it);
+  }
+
+  // Clear cached PCell pointer if PCell was removed
+  if (pcell_removed) {
+    ue->pcell = NULL;
+  }
+}
+
+/** @brief Get cell container for UE based on UE's PCell
+ * @param[in] ue UE context
+ * @return Pointer to cell container, or NULL if not found
+ * @note O(1) direct access via cached PCell pointer */
+nr_rrc_cell_container_t *rrc_get_pcell_for_ue(const gNB_RRC_UE_t *ue)
+{
+  DevAssert(ue);
+  return ue->pcell;
+}
+
+/** @brief Validate that UE's cell association is valid
+ * @param[in] ue UE context
+ * @return true if cell exists and matches DU association, false otherwise
+ * @note Checks that UE has a PCell in serving_cells array and assoc_id matches F1 UE data */
+bool validate_ue_cell_association(const gNB_RRC_UE_t *ue)
+{
+  if (ue == NULL)
+    return false;
+
+  // Fetch pCell
+  nr_rrc_cell_container_t *cell = rrc_get_pcell_for_ue(ue);
+  if (cell == NULL)
+    return false;
+
+  // Check consistency with F1 UE data
+  if (!cu_exists_f1_ue_data(ue->rrc_ue_id))
+    return false;
+
+  f1_ue_data_t ue_data = cu_get_f1_ue_data(ue->rrc_ue_id);
+  return (cell->assoc_id == ue_data.du_assoc_id);
 }
 
 /** @brief Free a cell container and all its associated resources
