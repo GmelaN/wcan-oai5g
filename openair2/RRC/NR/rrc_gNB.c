@@ -84,6 +84,7 @@
 #include "openair2/F1AP/lib/f1ap_ue_context.h"
 #include "rrc_gNB_NGAP.h"
 #include "rrc_gNB_du.h"
+#include "rrc_cell_management.h"
 #include "rrc_gNB_mobility.h"
 #include "rrc_gNB_radio_bearers.h"
 #include "rrc_cell_management.h"
@@ -732,22 +733,24 @@ void free_RRCReconfiguration_params(nr_rrc_reconfig_param_t params)
 
 NR_MeasConfig_t *nr_rrc_get_measconfig(const gNB_RRC_INST *rrc, uint64_t nr_cellid)
 {
-  nr_rrc_du_container_t *du = get_du_by_cell_id((gNB_RRC_INST *)rrc, nr_cellid);
-  DevAssert(du != NULL);
-  f1ap_served_cell_info_t *cell_info = &du->setup_req->cell[0].info;
+  nr_rrc_cell_container_t *cell = get_cell_by_cell_id(&((gNB_RRC_INST *)rrc)->cells, nr_cellid);
+  DevAssert(cell != NULL);
 
-  if (du->mtc != NULL) {
+  if (cell->mtc != NULL) {
     NR_ReportConfigToAddMod_t *rc_PER = NULL;
     NR_ReportConfigToAddMod_t *rc_A2 = NULL;
     seq_arr_t rc_A3_seq = {0};
     seq_arr_t neigh_seq = {0};
     seq_arr_init(&rc_A3_seq, sizeof(NR_ReportConfigToAddMod_t));
     seq_arr_init(&neigh_seq, sizeof(nr_neighbour_cell_t));
-    int scs = get_ssb_scs(cell_info);
-    int band = get_dl_band(cell_info);
-    const NR_MeasTimingList_t *mtlist = du->mtc->criticalExtensions.choice.c1->choice.measTimingConf->measTiming;
+
+    // Get cell info from the cell container
+    int scs = cell->info.mode == NR_MODE_TDD ? cell->info.tdd.dlul.scs : cell->info.fdd.dl.scs;
+    int band = cell->info.mode == NR_MODE_TDD ? cell->info.tdd.dlul.band : cell->info.fdd.dl.band;
+
+    const NR_MeasTimingList_t *mtlist = cell->mtc->criticalExtensions.choice.c1->choice.measTimingConf->measTiming;
     const NR_MeasTiming_t *mt = mtlist->list.array[0];
-    const neighbour_cell_configuration_t *neighbour_config = get_neighbour_cell_config(rrc, cell_info->nr_cellid);
+    const neighbour_cell_configuration_t *neighbour_config = get_neighbour_cell_config(rrc, cell->info.cell_id);
     seq_arr_t *neighbour_cells = NULL;
     if (neighbour_config)
       neighbour_cells = neighbour_config->neighbour_cells;
@@ -778,7 +781,7 @@ NR_MeasConfig_t *nr_rrc_get_measconfig(const gNB_RRC_INST *rrc, uint64_t nr_cell
     if (rrc->measurementConfiguration.a2_event)
       rc_A2 = prepare_a2_event_report(rrc->measurementConfiguration.a2_event);
 
-    NR_MeasConfig_t *result = get_MeasConfig(mt, band, scs, cell_info->nr_pci, rc_PER, rc_A2, &rc_A3_seq, &neigh_seq);
+    NR_MeasConfig_t *result = get_MeasConfig(mt, band, scs, cell->info.pci, rc_PER, rc_A2, &rc_A3_seq, &neigh_seq);
 
     // Clean up sequence arrays
     seq_arr_free(&rc_A3_seq, NULL);
@@ -956,12 +959,14 @@ static void rrc_gNB_send_f1_drb_release_request(gNB_RRC_INST *rrc, gNB_RRC_UE_t 
   f1ap_ue_context_mod_req_t req = {
       .gNB_CU_ue_id = ue_p->rrc_ue_id,
       .gNB_DU_ue_id = ue_data.secondary_ue,
-      .servCellIndex = 0,
   };
   req.plmn = malloc_or_fail(sizeof(*req.plmn));
   *req.plmn = rrc->configuration.plmn[0];
+  // Get PCell cell_id for UE
+  nr_rrc_cell_container_t *cell = rrc_get_pcell_for_ue(ue_p);
+  DevAssert(cell != NULL);
   req.nr_cellid = malloc_or_fail(sizeof(*req.nr_cellid));
-  *req.nr_cellid = rrc->nr_cellid;
+  *req.nr_cellid = cell->info.cell_id;
   req.drbs_rel = malloc_or_fail(sizeof(*req.drbs_rel));
   req.drbs_rel_len = n_drb_to_release;
   memcpy(req.drbs_rel, drb_to_release, n_drb_to_release * sizeof(int));
@@ -1083,7 +1088,7 @@ static void cuup_notify_reestablishment(gNB_RRC_INST *rrc, gNB_RRC_UE_t *ue_p)
 static void rrc_gNB_generate_RRCReestablishment(rrc_gNB_ue_context_t *ue_context_pP,
                                                 const uint8_t *masterCellGroup_from_DU,
                                                 const rnti_t old_rnti,
-                                                const nr_rrc_du_container_t *du)
+                                                const nr_rrc_cell_container_t *cell)
 {
   module_id_t module_id = 0;
   gNB_RRC_INST *rrc = RC.nrrrc[module_id];
@@ -1091,10 +1096,14 @@ static void rrc_gNB_generate_RRCReestablishment(rrc_gNB_ue_context_t *ue_context
   uint8_t buffer[NR_RRC_BUF_SIZE] = {0};
   uint8_t xid = rrc_gNB_get_next_transaction_identifier(module_id);
   ue_p->xids[xid] = RRC_REESTABLISH;
-  const f1ap_served_cell_info_t *cell_info = &du->setup_req->cell[0].info;
-  uint32_t ssb_arfcn = get_ssb_arfcn(du);
-  LOG_I(NR_RRC, "Reestablishment update key pci=%d, earfcn_dl=%u\n", cell_info->nr_pci, ssb_arfcn);
-  nr_derive_key_ng_ran_star(cell_info->nr_pci, ssb_arfcn, ue_p->nh_ncc > 0 ? ue_p->nh : ue_p->kgnb, ue_p->kgnb);
+
+  // Get UE's current PCell
+  nr_rrc_cell_container_t *pcell = rrc_get_pcell_for_ue(ue_p);
+  DevAssert(pcell);
+  DevAssert(pcell->info.cell_id == cell->info.cell_id);
+  uint32_t ssb_arfcn = get_ssb_arfcn(pcell);
+  LOG_I(NR_RRC, "Reestablishment update key pci=%d, earfcn_dl=%u\n", pcell->info.pci, ssb_arfcn);
+  nr_derive_key_ng_ran_star(pcell->info.pci, ssb_arfcn, ue_p->nh_ncc > 0 ? ue_p->nh : ue_p->kgnb, ue_p->kgnb);
   int size = do_RRCReestablishment(ue_context_pP->ue_context.nh_ncc, buffer, NR_RRC_BUF_SIZE, xid);
 
   LOG_A(NR_RRC, "Send RRCReestablishment [%d bytes] to RNTI %04x\n", size, ue_p->rnti);
@@ -1342,10 +1351,17 @@ static void rrc_handle_RRCSetupRequest(gNB_RRC_INST *rrc,
   gNB_RRC_UE_t *UE = &ue_context_p->ue_context;
   UE = &ue_context_p->ue_context;
   UE->establishment_cause = rrcSetupRequest->establishmentCause;
-  UE->nr_cellid = msg->nr_cellid;
+  // Add PCell to serving_cells array
+  nr_rrc_cell_container_t *cell = get_cell_by_cell_id(&rrc->cells, msg->nr_cellid);
+  if (!cell) {
+    LOG_E(NR_RRC, "Cell %ld not found, rejecting UE\n", msg->nr_cellid);
+    rrc_gNB_generate_RRCReject(rrc, ue_context_p);
+    return;
+  }
+  rrc_add_ue_serving_cell(UE, cell, RRC_PCELL_INDEX);
   UE->masterCellGroup = cellGroupConfig;
   UE->ongoing_reconfiguration = false;
-  UE->measConfig = nr_rrc_get_measconfig(rrc, UE->nr_cellid);
+  UE->measConfig = nr_rrc_get_measconfig(rrc, msg->nr_cellid);
   activate_srb(UE, 1);
   rrc_gNB_generate_RRCSetup(0, msg->crnti, ue_context_p, msg->du2cu_rrc_container, msg->du2cu_rrc_container_length);
 }
@@ -1373,7 +1389,8 @@ static rrc_gNB_ue_context_t *rrc_gNB_get_ue_context_source_cell(gNB_RRC_INST *rr
     if (!ue->ho_context || !ue->ho_context->source)
       continue;
     nr_ho_source_cu_t *source_ctx = ue->ho_context->source;
-    if (source_ctx->old_rnti == rntiP && source_ctx->du->setup_req->cell[0].info.nr_pci == pci)
+    const nr_rrc_cell_container_t *source_cell = source_ctx->cell;
+    if (source_cell && source_ctx->old_rnti == rntiP && source_cell->info.pci == pci)
       return ue_context_p;
   }
   return NULL;
@@ -1423,15 +1440,22 @@ static void rrc_handle_RRCReestablishmentRequest(gNB_RRC_INST *rrc,
     goto fallback_rrc_setup;
   }
 
-  if (du->mib == NULL || du->sib1 == NULL) {
-    /* we don't have MIB/SIB1 of the DU, and therefore cannot generate the
+  // Get cell by PCI from reestablishment request
+  nr_rrc_cell_container_t *cell = get_cell_by_pci(&rrc->cells, physCellId);
+  if (cell == NULL) {
+    LOG_E(NR_RRC, "received CCCH message, but no corresponding cell found for PCI %ld\n", physCellId);
+    return;
+  }
+
+  if (cell->mib == NULL || cell->sib1 == NULL) {
+    /* we don't have MIB/SIB1 of the cell, and therefore cannot generate the
      * Reestablishment (as we would need the SSB's ARFCN, which we cannot
      * compute). So generate RRC Setup instead */
-    LOG_E(NR_RRC, "Reestablishment request: no MIB/SIB1 of DU present, cannot do reestablishment, force setup request\n");
+    LOG_E(NR_RRC, "Reestablishment request: no MIB/SIB1 of cell present, cannot do reestablishment, force setup request\n");
     goto fallback_rrc_setup;
   }
 
-  if (du->mtc == NULL) {
+  if (cell->mtc == NULL) {
     // some UEs don't send MeasurementTimingConfiguration, so we don't know the
     // SSB ARFCN and can't do reestablishment. handle it gracefully by doing
     // RRC setup procedure instead
@@ -1451,13 +1475,10 @@ static void rrc_handle_RRCReestablishmentRequest(gNB_RRC_INST *rrc,
   }
   gNB_RRC_UE_t *UE = &ue_context_p->ue_context;
 
-  /* should check phys cell ID to identify the correct cell */
-  const f1ap_served_cell_info_t *cell_info = &du->setup_req->cell[0].info;
-  const f1ap_served_cell_info_t *previous_cell_info = get_cell_information_by_phycellId(physCellId);
-
   nr_ho_source_cu_t *source_ctx = UE->ho_context ? UE->ho_context->source : NULL;
-  DevAssert(!source_ctx || source_ctx->du->setup_req->num_cells_available == 1);
-  bool ho_reestab_on_source = source_ctx && previous_cell_info->nr_cellid == source_ctx->du->setup_req->cell[0].info.nr_cellid;
+  DevAssert(!source_ctx || source_ctx->cell != NULL);
+  const nr_rrc_cell_container_t *source_cell = source_ctx ? source_ctx->cell : NULL;
+  bool ho_reestab_on_source = source_cell ? cell->info.cell_id == source_cell->info.cell_id : false;
 
   if (ho_reestab_on_source) {
     /* the UE came back on the source DU while doing handover, release at
@@ -1480,16 +1501,16 @@ static void rrc_handle_RRCReestablishmentRequest(gNB_RRC_INST *rrc,
 
     /* update to old DU assoc id -- RNTI + secondary DU UE ID further below */
     f1_ue_data_t ue_data = cu_get_f1_ue_data(UE->rrc_ue_id);
-    ue_data.du_assoc_id = source_ctx->du->assoc_id;
+    ue_data.du_assoc_id = source_cell->assoc_id;
     bool success = cu_update_f1_ue_data(UE->rrc_ue_id, &ue_data);
     DevAssert(success);
     nr_rrc_finalize_ho(UE);
-  } else if (physCellId != cell_info->nr_pci) {
+  } else if (physCellId != cell->info.pci) {
     /* UE was moving from previous cell so quickly that RRCReestablishment for previous cell was received in this cell */
     LOG_I(NR_RRC,
           "RRC Reestablishment Request from different physCellId (%ld) than current physCellId (%d), fallback to RRC setup\n",
           physCellId,
-          cell_info->nr_pci);
+          cell->info.pci);
     ngap_cause = NGAP_CAUSE_RADIO_NETWORK_RELEASE_DUE_TO_NGRAN_GENERATED_REASON;
     /* 38.401 8.7: "If the UE accessed from a gNB-DU other than the original
      * one, the gNB-CU should trigger the UE Context Setup procedure". Let's
@@ -1509,13 +1530,26 @@ static void rrc_handle_RRCReestablishmentRequest(gNB_RRC_INST *rrc,
 
   // update with new RNTI, and update secondary UE association
   UE->rnti = msg->crnti;
-  UE->nr_cellid = msg->nr_cellid;
+  // Update PCell in serving_cells array
+  DevAssert(cell->info.cell_id == msg->nr_cellid);
+  // Remove existing PCell if present (to ensure we use current cell container)
+  nr_rrc_cell_container_t *existing_pcell = rrc_get_pcell_for_ue(UE);
+  if (existing_pcell != NULL) {
+    rrc_remove_ue_scells_from_du(UE, existing_pcell->assoc_id);
+  }
+  // Add new PCell
+  ue_serving_cell_t *added = rrc_add_ue_serving_cell(UE, cell, RRC_PCELL_INDEX);
+  if (added == NULL) {
+    LOG_E(NR_RRC, "Reestablishment: failed to add PCell (cell %ld), rejecting reestablishment\n", cell->info.cell_id);
+    goto fallback_rrc_setup;
+  }
+
   f1_ue_data_t ue_data = cu_get_f1_ue_data(UE->rrc_ue_id);
   ue_data.secondary_ue = msg->gNB_DU_ue_id;
   bool success = cu_update_f1_ue_data(UE->rrc_ue_id, &ue_data);
   DevAssert(success);
 
-  rrc_gNB_generate_RRCReestablishment(ue_context_p, msg->du2cu_rrc_container, old_rnti, du);
+  rrc_gNB_generate_RRCReestablishment(ue_context_p, msg->du2cu_rrc_container, old_rnti, cell);
   return;
 
 fallback_rrc_setup:
@@ -1607,13 +1641,17 @@ static void process_Event_Based_Measurement_Report(gNB_RRC_INST *rrc,
               neighbour_pci,
               neighbourCellRSRP);
 
-        const f1ap_served_cell_info_t *neigh_cell = get_cell_information_by_phycellId(neighbour_pci);
-        const f1ap_served_cell_info_t *serving_cell = get_cell_information_by_phycellId(scell_pci);
-        const neighbour_cell_configuration_t *cell = get_neighbour_cell_config(rrc, serving_cell->nr_cellid);
+        const nr_rrc_cell_container_t *target_cell = get_cell_by_pci(&rrc->cells, neighbour_pci);
+        const nr_rrc_cell_container_t *source_cell = get_cell_by_pci(&rrc->cells, scell_pci);
+        if (source_cell == NULL) {
+          LOG_E(NR_RRC, "UE %d: received measurement report but source cell with PCI %d not found, skipping\n", ue->rrc_ue_id, scell_pci);
+          continue;
+        }
+        const neighbour_cell_configuration_t *cell = get_neighbour_cell_config(rrc, source_cell->info.cell_id);
         const nr_neighbour_cell_t *neighbour = get_neighbour_cell_by_pci(cell, neighbour_pci);
         // CU does not have f1 connection with neighbour cell context. So  check does serving cell has this phyCellId as a
         // neighbour.
-        if (!neigh_cell && neighbour) {
+        if (!target_cell && neighbour) {
           // No F1 connection but static neighbour configuration is available
           const nr_a3_event_t *a3_event_configuration = get_a3_configuration(rrc, neighbour->physicalCellId);
           // Additional check - This part can be modified according to additional cell specific Handover Margin
@@ -1629,12 +1667,9 @@ static void process_Event_Based_Measurement_Report(gNB_RRC_INST *rrc,
             }
             LOG_D(NR_RRC, "HO LOG: Trigger N2 HO for the neighbour gnb: %u cell: %lu\n", neighbour->gNB_ID, neighbour->nrcell_id);
           }
-        } else if (neigh_cell && neighbour) {
+        } else if (target_cell && neighbour) {
           /* we know the cell and are connected to the DU! */
-          nr_rrc_du_container_t *source_du = get_du_by_cell_id(rrc, serving_cell->nr_cellid);
-          DevAssert(source_du);
-          nr_rrc_du_container_t *target_du = get_du_by_cell_id(rrc, neigh_cell->nr_cellid);
-          nr_rrc_trigger_f1_ho(rrc, ue, source_du, target_du);
+          nr_rrc_trigger_f1_ho(rrc, ue, source_cell, target_cell);
         } else {
           LOG_W(NR_RRC, "UE %d: received A3 event for stronger neighbor PCI %d, but no such neighbour in configuration\n", ue->rrc_ue_id, neighbour_pci);
         }
@@ -2458,12 +2493,15 @@ static void rrc_CU_process_ue_context_release_request(MessageDef *msg_p, sctp_as
   gNB_RRC_UE_t *UE = &ue_context_p->ue_context;
   if (UE->ho_context != NULL) {
     nr_ho_source_cu_t *source_ctx = UE->ho_context->source;
-    bool from_source_du = source_ctx && source_ctx->du->assoc_id == assoc_id;
+    bool from_source_du = source_ctx && source_ctx->cell->assoc_id == assoc_id;
     if (from_source_du) {
       // we received release request from the source DU, but HO is still
       // ongoing; free the UE, and remove the HO context.
-      LOG_W(NR_RRC, "UE %d: release request from source DU ID %ld during HO, marking HO as complete\n", UE->rrc_ue_id, source_ctx->du->setup_req->gNB_DU_id);
-      RETURN_IF_INVALID_ASSOC_ID(source_ctx->du->assoc_id);
+      LOG_W(NR_RRC,
+            "UE %d: release request from source cell PCI %d during HO, marking HO as complete\n",
+            UE->rrc_ue_id,
+            source_ctx->cell->info.pci);
+      RETURN_IF_INVALID_ASSOC_ID(source_ctx->cell->assoc_id);
       f1ap_ue_context_rel_cmd_t cmd = {
           .gNB_CU_ue_id = UE->rrc_ue_id,
           .gNB_DU_ue_id = source_ctx->du_ue_id,
@@ -2586,14 +2624,37 @@ static void rrc_CU_process_ue_context_modification_response(MessageDef *msg_p, i
     nr_ho_target_cu_t *target_ctx = UE->ho_context->target;
     f1_ue_data_t ue_data = cu_get_f1_ue_data(UE->rrc_ue_id);
     ue_data.secondary_ue = target_ctx->du_ue_id;
-    ue_data.du_assoc_id = target_ctx->du->assoc_id;
+    ue_data.du_assoc_id = target_ctx->cell->assoc_id;
     bool success = cu_update_f1_ue_data(UE->rrc_ue_id, &ue_data);
     DevAssert(success);
     LOG_I(NR_RRC, "UE %d handover: update RNTI from %04x to %04x\n", UE->rrc_ue_id, UE->rnti, target_ctx->new_rnti);
     nr_ho_source_cu_t *source_ctx = UE->ho_context->source;
     DevAssert(source_ctx->old_rnti == UE->rnti);
     UE->rnti = target_ctx->new_rnti;
-    UE->nr_cellid = target_ctx->du->setup_req->cell[0].info.nr_cellid;
+    // Get DU first, then use DU's seq_arr for cell lookup
+    nr_rrc_du_container_t *du = get_du_by_assoc_id(rrc, target_ctx->cell->assoc_id);
+    if (du == NULL) {
+      LOG_E(NR_RRC, "DU with assoc_id %d not found\n", target_ctx->cell->assoc_id);
+      return;
+    }
+    nr_rrc_cell_container_t *cell = rrc_get_cell_for_du(&du->cells, target_ctx->cell->info.cell_id);
+    if (cell == NULL) {
+      LOG_E(NR_RRC, "Cell %ld not found in DU, cannot add to serving cells\n", target_ctx->cell->info.cell_id);
+      return;
+    }
+    // Remove SCells that belong to the source DU during handover (cell group changes)
+    // This also removes PCell if it was on the source DU
+    rrc_remove_ue_scells_from_du(UE, source_ctx->cell->assoc_id);
+    // Update PCell in serving_cells array after handover
+    ue_serving_cell_t *added = rrc_add_ue_serving_cell(UE, cell, RRC_PCELL_INDEX);
+    if (added == NULL) {
+      LOG_E(NR_RRC, "UE %d handover: failed to add PCell (cell %ld) to serving cells\n", UE->rrc_ue_id, cell->info.cell_id);
+      return;
+    }
+    // Validate UE cell association after handover
+    if (!validate_ue_cell_association(UE)) {
+      LOG_W(NR_RRC, "UE %d handover: cell association validation failed after update\n", UE->rrc_ue_id);
+    }
   }
 }
 
@@ -2615,7 +2676,9 @@ static void rrc_CU_process_ue_modification_required(MessageDef *msg_p, instance_
   }
 
   gNB_RRC_UE_t *UE = &ue_context_p->ue_context;
-  if (UE->ho_context && UE->ho_context->source && UE->ho_context->source->du && UE->ho_context->source->du->assoc_id == assoc_id) {
+  bool on_source_du = UE->ho_context && UE->ho_context->source && UE->ho_context->source->cell
+                      && UE->ho_context->source->cell->assoc_id == assoc_id;
+  if (on_source_du) {
     LOG_W(NR_RRC, "UE %d: UE Context Modification Required during handover, ignoring message\n", UE->rrc_ue_id);
     return;
   }
@@ -3401,8 +3464,9 @@ void rrc_gNB_generate_UeContextSetupRequest(const gNB_RRC_INST *rrc,
     *cu2du.ue_cap = copy_byte_array(ue_p->ue_cap_buffer);
   }
 
-  nr_rrc_du_container_t *du = get_du_for_ue((gNB_RRC_INST *)rrc, ue_p->rrc_ue_id);
-  cu2du.meas_timing_config = get_meas_timing_config(du->mtc, ue_p->measConfig);
+  nr_rrc_cell_container_t *cell = rrc_get_pcell_for_ue(ue_p);
+  DevAssert(cell);
+  cu2du.meas_timing_config = get_meas_timing_config(cell->mtc, ue_p->measConfig);
 
   int nb_srb = 1;
   f1ap_srb_to_setup_t *srbs = calloc_or_fail(nb_srb, sizeof(*srbs));
@@ -3427,8 +3491,8 @@ void rrc_gNB_generate_UeContextSetupRequest(const gNB_RRC_INST *rrc,
       .plmn.mcc = rrc->configuration.plmn[0].mcc,
       .plmn.mnc = rrc->configuration.plmn[0].mnc,
       .plmn.mnc_digit_length = rrc->configuration.plmn[0].mnc_digit_length,
-      .nr_cellid = rrc->nr_cellid,
-      .servCellIndex = 0, /* TODO: correct value? */
+      .nr_cellid = cell->info.cell_id,
+      .servCellIndex = RRC_PCELL_INDEX,
       .srbs_len = nb_srb,
       .srbs = srbs,
       .drbs_len = n_drbs,
