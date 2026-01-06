@@ -32,6 +32,34 @@
 #include "NR_SIB1.h" // for asn_DEF_NR_SIB1
 #include "NR_MeasurementTimingConfiguration.h" // for asn_DEF_NR_MeasurementTimingConfiguration
 
+/** @brief Comparison function for DU tree
+ * @param[in] a Pointer to first DU container
+ * @param[in] b Pointer to second DU container
+ * @return Comparison result */
+int du_compare(const nr_rrc_du_container_t *a, const nr_rrc_du_container_t *b)
+{
+  if (a->assoc_id > b->assoc_id)
+    return 1;
+  if (a->assoc_id == b->assoc_id)
+    return 0;
+  return -1; /* a->assoc_id < b->assoc_id */
+}
+
+// Generate RB tree functions for DU tree
+RB_GENERATE(rrc_du_tree, nr_rrc_du_container_t, entries, du_compare);
+
+/** @brief Find DU by SCTP association ID (uses DU RB-tree lookup)
+ * @param[in] rrc Pointer to RRC instance
+ * @param[in] assoc_id SCTP association ID
+ * @return Pointer to the DU container, or NULL if not found
+ * @note O(log N_DU) complexity using DU RB-tree lookup */
+nr_rrc_du_container_t *get_du_by_assoc_id(gNB_RRC_INST *rrc, const sctp_assoc_t assoc_id)
+{
+  DevAssert(rrc != NULL);
+  nr_rrc_du_container_t e = {.assoc_id = assoc_id};
+  return RB_FIND(rrc_du_tree, &rrc->dus, &e);
+}
+
 /** @brief Comparison function for cell tree
  * @param[in] a Pointer to first cell container
  * @param[in] b Pointer to second cell container
