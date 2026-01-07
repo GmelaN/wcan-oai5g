@@ -327,7 +327,7 @@ target_link_libraries(lte_rrc PRIVATE nr_rrc)
 #NR RRC
 #######
 add_library(nr_rrc ${OPENAIR2_DIR}/RRC/NR/MESSAGES/asn1_msg.c)
-target_link_libraries(nr_rrc PUBLIC asn1_nr_rrc asn1_lte_rrc)
+target_link_libraries(nr_rrc PUBLIC asn1_nr_rrc asn1_lte_rrc rrc_cell_management)
 
 # S1AP
 ##############
@@ -1142,6 +1142,12 @@ set(L2_RRC_SRC
 set(L2_LTE_SRC
   ${RLC_V2}
   )
+
+# Library for RRC cell management functions (lookup functions only)
+add_library(rrc_cell_management STATIC ${NR_RRC_DIR}/rrc_cell_management.c)
+target_include_directories(rrc_cell_management PRIVATE ${OPENAIR2_DIR}/RRC/NR)
+target_link_libraries(rrc_cell_management PUBLIC asn1_nr_rrc asn1_lte_rrc)
+target_link_libraries(rrc_cell_management PRIVATE utils LOG asn1_nr_rrc_hdrs asn1_lte_rrc_hdrs)
 
 set(L2_NR_SRC
   ${NR_PDCP_SRC}

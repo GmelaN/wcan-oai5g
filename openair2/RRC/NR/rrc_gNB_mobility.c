@@ -27,6 +27,7 @@
 
 #include "nr_rrc_proto.h"
 #include "rrc_gNB_du.h"
+#include "rrc_cell_management.h"
 #include "rrc_gNB_radio_bearers.h"
 #include "rrc_gNB_UE_context.h"
 #include "openair2/LAYER2/NR_MAC_COMMON/nr_mac.h"
@@ -37,6 +38,7 @@
 #include "openair3/SECU/key_nas_deriver.h"
 #include "openair2/RRC/NR/rrc_gNB_NGAP.h"
 #include "NR_DL-DCCH-MessageType.h"
+#include "rrc_cell_management.h"
 
 #ifdef E2_AGENT
 #include "openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_rc_extern.h"
@@ -119,8 +121,8 @@ static int fill_drb_to_be_setup(const gNB_RRC_INST *rrc, gNB_RRC_UE_t *ue, f1ap_
  * \param ho_ctxt contextual data for the type of handover (F1, N2, Xn) */
 static void nr_initiate_handover(const gNB_RRC_INST *rrc,
                                  gNB_RRC_UE_t *ue,
-                                 const nr_rrc_du_container_t *source_du,
-                                 const nr_rrc_du_container_t *target_du,
+                                 const nr_rrc_cell_container_t *source_cell,
+                                 const nr_rrc_cell_container_t *target_cell,
                                  byte_array_t *ho_prep_info,
                                  ho_req_ack_t ack,
                                  ho_success_t success,
@@ -129,8 +131,8 @@ static void nr_initiate_handover(const gNB_RRC_INST *rrc,
 {
   DevAssert(rrc != NULL);
   DevAssert(ue != NULL);
-  DevAssert(target_du != NULL);
-  // source_du might be NULL -> inter-CU handover
+  DevAssert(target_cell != NULL);
+  // source_cell might be NULL -> inter-CU handover
   DevAssert(ho_prep_info->buf != NULL && ho_prep_info->len > 0);
   DevAssert(ue->ho_context);
 
@@ -143,7 +145,7 @@ static void nr_initiate_handover(const gNB_RRC_INST *rrc,
   }
 
   nr_handover_context_t *ho_ctx = ue->ho_context;
-  ho_ctx->target->du = target_du;
+  ho_ctx->target->cell = target_cell;
   // we will know target->{du_ue_id,new_rnti} once we have UE ctxt setup
   // response
   ho_ctx->target->ho_req_ack = ack;
@@ -151,14 +153,14 @@ static void nr_initiate_handover(const gNB_RRC_INST *rrc,
   ho_ctx->target->ho_failure = failure;
 
   const f1_ue_data_t ue_data = cu_get_f1_ue_data(ue->rrc_ue_id);
-  if (source_du != NULL) {
-    DevAssert(source_du->assoc_id == ue_data.du_assoc_id);
-    // we also have the source DU (F1 handover), store meta info
+  if (source_cell != NULL) {
+    DevAssert(source_cell->assoc_id == ue_data.du_assoc_id);
     ho_ctx->source->ho_cancel = cancel;
 
-    ho_ctx->source->du = source_du;
+    ho_ctx->source->cell = source_cell;
     ho_ctx->source->du_ue_id = ue_data.secondary_ue;
     ho_ctx->source->old_rnti = ue->rnti;
+    DevAssert(source_cell->assoc_id == ue_data.du_assoc_id);
 
     // Save the GTP-U tunnel info for source DU before process UE context setup request/response
     // since tunnel info will be updated by calling store_du_f1u_tunnel() in rrc_CU_process_ue_context_setup_response()
@@ -171,12 +173,12 @@ static void nr_initiate_handover(const gNB_RRC_INST *rrc,
   }
 
   LOG_A(NR_RRC,
-        "Handover triggered for UE %u/RNTI %04x towards DU %ld/assoc_id %d/PCI %d\n",
+        "Handover triggered for UE %u/RNTI %04x towards cell %ld/assoc_id %d/PCI %d\n",
         ue->rrc_ue_id,
         ue->rnti,
-        target_du->setup_req->gNB_DU_id,
-        target_du->assoc_id,
-        target_du->setup_req->cell[0].info.nr_pci);
+        target_cell->info.cell_id,
+        target_cell->assoc_id,
+        target_cell->info.pci);
 
   f1ap_drb_to_setup_t *drbs = calloc_or_fail(MAX_DRBS_PER_UE, sizeof(*drbs));
   int nb_drb = fill_drb_to_be_setup(rrc, ue, drbs);
@@ -187,12 +189,12 @@ static void nr_initiate_handover(const gNB_RRC_INST *rrc,
   srbs[1].id = 2;
 
   free_MeasConfig(ue->measConfig);
-  ue->measConfig = nr_rrc_get_measconfig(rrc, target_du->setup_req->cell[0].info.nr_cellid);
+  ue->measConfig = nr_rrc_get_measconfig(rrc, target_cell->info.cell_id);
   byte_array_t *meas_config = calloc_or_fail(1, sizeof(*meas_config));
   meas_config->buf = calloc_or_fail(1, NR_RRC_BUF_SIZE);
   meas_config->len = do_NR_MeasConfig(ue->measConfig, meas_config->buf, NR_RRC_BUF_SIZE);
 
-  byte_array_t *meas_timing_config = get_meas_timing_config(target_du->mtc, ue->measConfig);
+  byte_array_t *meas_timing_config = get_meas_timing_config(target_cell->mtc, ue->measConfig);
 
   byte_array_t *hpi = malloc_or_fail(sizeof(*hpi));
   *hpi = copy_byte_array(*ho_prep_info);
@@ -200,15 +202,37 @@ static void nr_initiate_handover(const gNB_RRC_INST *rrc,
   uint64_t *ue_agg_mbr = malloc_or_fail(sizeof(*ue_agg_mbr));
   *ue_agg_mbr = 1000000000 /*bps*/;
 
-  f1ap_served_cell_info_t *cell_info = &target_du->setup_req->cell[0].info;
-  RETURN_IF_INVALID_ASSOC_ID(target_du->assoc_id);
+  // Create cell info from cell container for UE context setup
+  f1ap_served_cell_info_t cell_info = {.plmn = target_cell->info.plmn,
+                                       .nr_cellid = target_cell->info.cell_id,
+                                       .nr_pci = target_cell->info.pci,
+                                       .mode = (target_cell->info.mode == NR_MODE_TDD) ? F1AP_MODE_TDD : F1AP_MODE_FDD};
+
+  // Fill frequency info based on mode
+  if (target_cell->info.mode == NR_MODE_TDD) {
+    cell_info.tdd.freqinfo.band = target_cell->info.tdd.dlul.band;
+    cell_info.tdd.freqinfo.arfcn = target_cell->info.tdd.dlul.arfcn;
+    cell_info.tdd.tbw.scs = target_cell->info.tdd.dlul.scs;
+    cell_info.tdd.tbw.nrb = target_cell->info.tdd.dlul.nrb;
+  } else {
+    cell_info.fdd.dl_freqinfo.band = target_cell->info.fdd.dl.band;
+    cell_info.fdd.dl_freqinfo.arfcn = target_cell->info.fdd.dl.arfcn;
+    cell_info.fdd.dl_tbw.scs = target_cell->info.fdd.dl.scs;
+    cell_info.fdd.dl_tbw.nrb = target_cell->info.fdd.dl.nrb;
+    cell_info.fdd.ul_freqinfo.band = target_cell->info.fdd.ul.band;
+    cell_info.fdd.ul_freqinfo.arfcn = target_cell->info.fdd.ul.arfcn;
+    cell_info.fdd.ul_tbw.scs = target_cell->info.fdd.ul.scs;
+    cell_info.fdd.ul_tbw.nrb = target_cell->info.fdd.ul.nrb;
+  }
+
+  RETURN_IF_INVALID_ASSOC_ID(target_cell->assoc_id);
   f1ap_ue_context_setup_req_t ue_context_setup_req = {
       .gNB_CU_ue_id = ue->rrc_ue_id,
-      .plmn.mcc = cell_info->plmn.mcc,
-      .plmn.mnc = cell_info->plmn.mnc,
-      .plmn.mnc_digit_length = cell_info->plmn.mnc_digit_length,
-      .nr_cellid = cell_info->nr_cellid,
-      .servCellIndex = 0, // TODO: correct value?
+      .plmn.mcc = cell_info.plmn.mcc,
+      .plmn.mnc = cell_info.plmn.mnc,
+      .plmn.mnc_digit_length = cell_info.plmn.mnc_digit_length,
+      .nr_cellid = cell_info.nr_cellid,
+      .servCellIndex = RRC_PCELL_INDEX, // Target cell becomes UE's PCell (servCellIndex = 0)
       .srbs_len = nb_srb,
       .srbs = srbs,
       .drbs_len = nb_drb,
@@ -218,7 +242,7 @@ static void nr_initiate_handover(const gNB_RRC_INST *rrc,
       .cu_to_du_rrc_info.meas_timing_config = meas_timing_config,
       .gnb_du_ue_agg_mbr_ul = ue_agg_mbr,
   };
-  rrc->mac_rrc.ue_context_setup_request(target_du->assoc_id, &ue_context_setup_req);
+  rrc->mac_rrc.ue_context_setup_request(target_cell->assoc_id, &ue_context_setup_req);
   free_ue_context_setup_req(&ue_context_setup_req);
 }
 
@@ -308,15 +332,19 @@ static void nr_rrc_f1_ho_complete(gNB_RRC_INST *rrc, gNB_RRC_UE_t *UE)
   DevAssert(UE->ho_context != NULL);
   nr_ho_source_cu_t *source_ctx = UE->ho_context->source;
   DevAssert(source_ctx != NULL);
-  RETURN_IF_INVALID_ASSOC_ID(source_ctx->du->assoc_id);
+  RETURN_IF_INVALID_ASSOC_ID(source_ctx->cell->assoc_id);
   f1ap_ue_context_rel_cmd_t cmd = {
       .gNB_CU_ue_id = UE->rrc_ue_id,
       .gNB_DU_ue_id = source_ctx->du_ue_id,
       .cause = F1AP_CAUSE_RADIO_NETWORK,
       .cause_value = 5, // 5 = F1AP_CauseRadioNetwork_interaction_with_other_procedure
   };
-  rrc->mac_rrc.ue_context_release_command(source_ctx->du->assoc_id, &cmd);
-  LOG_I(NR_RRC, "UE %d Handover: trigger release on DU assoc_id %d\n", UE->rrc_ue_id, source_ctx->du->assoc_id);
+  rrc->mac_rrc.ue_context_release_command(source_ctx->cell->assoc_id, &cmd);
+  LOG_I(NR_RRC,
+        "UE %d Handover: trigger release on cell PCI %d/assoc_id %d\n",
+        UE->rrc_ue_id,
+        source_ctx->cell->info.pci,
+        source_ctx->cell->assoc_id);
 }
 
 static void nr_rrc_cancel_f1_ho(gNB_RRC_INST *rrc, gNB_RRC_UE_t *UE)
@@ -330,10 +358,13 @@ static void nr_rrc_cancel_f1_ho(gNB_RRC_INST *rrc, gNB_RRC_UE_t *UE)
       .cause = F1AP_CAUSE_RADIO_NETWORK, // better
       .cause_value = 5, // 5 = F1AP_CauseRadioNetwork_interaction_with_other_procedure
   };
-  rrc->mac_rrc.ue_context_release_command(target_ctx->du->assoc_id, &cmd);
+  rrc->mac_rrc.ue_context_release_command(target_ctx->cell->assoc_id, &cmd);
 }
 
-void nr_rrc_trigger_f1_ho(gNB_RRC_INST *rrc, gNB_RRC_UE_t *ue, nr_rrc_du_container_t *source_du, nr_rrc_du_container_t *target_du)
+void nr_rrc_trigger_f1_ho(gNB_RRC_INST *rrc,
+                          gNB_RRC_UE_t *ue,
+                          const nr_rrc_cell_container_t *source_cell,
+                          const nr_rrc_cell_container_t *target_cell)
 {
   DevAssert(rrc != NULL);
   DevAssert(ue != NULL);
@@ -358,7 +389,7 @@ void nr_rrc_trigger_f1_ho(gNB_RRC_INST *rrc, gNB_RRC_UE_t *ue, nr_rrc_du_contain
   ho_success_t success = nr_rrc_f1_ho_complete;
   ho_cancel_t cancel = nr_rrc_cancel_f1_ho;
   byte_array_t hpi = {.buf = buf, .len = size};
-  nr_initiate_handover(rrc, ue, source_du, target_du, &hpi, ack, success, cancel, NULL);
+  nr_initiate_handover(rrc, ue, source_cell, target_cell, &hpi, ack, success, cancel, NULL);
 }
 
 void nr_rrc_finalize_ho(gNB_RRC_UE_t *ue)
@@ -377,10 +408,15 @@ void nr_HO_F1_trigger_telnet(gNB_RRC_INST *rrc, uint32_t rrc_ue_id)
     return;
   }
   gNB_RRC_UE_t *ue = &ue_context_p->ue_context;
-  nr_rrc_du_container_t *source_du = get_du_for_ue(rrc, ue->rrc_ue_id);
+  // Get source cell (PCell) first, then get DU from cell
+  nr_rrc_cell_container_t *source_cell = rrc_get_pcell_for_ue(ue);
+  if (source_cell == NULL) {
+    LOG_E(NR_RRC, "cannot get source cell for UE %u\n", ue->rrc_ue_id);
+    return;
+  }
+  nr_rrc_du_container_t *source_du = get_du_by_assoc_id(rrc, source_cell->assoc_id);
   if (source_du == NULL) {
-    f1_ue_data_t ue_data = cu_get_f1_ue_data(rrc_ue_id);
-    LOG_E(NR_RRC, "cannot get source gNB-DU with assoc_id %d for UE %u\n", ue_data.du_assoc_id, ue->rrc_ue_id);
+    LOG_E(NR_RRC, "cannot get source gNB-DU with assoc_id %d for UE %u\n", source_cell->assoc_id, ue->rrc_ue_id);
     return;
   }
 
@@ -390,7 +426,19 @@ void nr_HO_F1_trigger_telnet(gNB_RRC_INST *rrc, uint32_t rrc_ue_id)
     return;
   }
 
-  nr_rrc_trigger_f1_ho(rrc, ue, source_du, target_du);
+  // For target cell, get the first cell from target DU
+  // (in future, this could be selected based on measurement)
+  nr_rrc_cell_container_t *target_cell = NULL;
+  FOR_EACH_SEQ_ARR(nr_rrc_cell_container_t **, cell_ptr, &target_du->cells) {
+    target_cell = *cell_ptr;
+    break; // Get first cell
+  }
+  if (target_cell == NULL) {
+    LOG_E(NR_RRC, "cannot get target cell for UE %u\n", ue->rrc_ue_id);
+    return;
+  }
+
+  nr_rrc_trigger_f1_ho(rrc, ue, source_cell, target_cell);
 }
 
 /** @brief Generate the HandoverPreparationInformation to be carried
@@ -464,10 +512,25 @@ static void nr_rrc_n2_ho_acknowledge(gNB_RRC_INST *rrc, gNB_RRC_UE_t *UE)
   /* this is the callback for N2 handover after F1 UE context setup response in
    * the handover case. Check that there was no associated DU, then set it */
   AssertFatal(previous_data.secondary_ue == -1, "there was already a DU present\n");
-  previous_data.secondary_ue = UE->ho_context->target->du_ue_id;
+  nr_ho_target_cu_t *target = UE->ho_context->target;
+  DevAssert(target != NULL && target->cell != NULL);
+  previous_data.secondary_ue = target->du_ue_id;
   bool success = cu_update_f1_ue_data(UE->rrc_ue_id, &previous_data);
   DevAssert(success);
-  LOG_I(NR_RRC, "Updated CU F1AP Context for UE %d, DU Id : %u\n", UE->rrc_ue_id, UE->ho_context->target->du_ue_id);
+  LOG_I(NR_RRC, "Updated CU F1AP Context for UE %d, DU Id : %u\n", UE->rrc_ue_id, target->du_ue_id);
+
+  // Clear existing PCell if present (should not happen on target CU, but handle safely)
+  nr_rrc_cell_container_t *existing_pcell = rrc_get_pcell_for_ue(UE);
+  AssertFatal(existing_pcell == NULL, "PCell should not exist on target CU\n");
+  ue_serving_cell_t *added = rrc_add_ue_serving_cell(UE, target->cell, RRC_PCELL_INDEX);
+  if (added == NULL) {
+    LOG_E(NR_RRC, "N2 HO: failed to add PCell (cell %ld) to serving cells\n", target->cell->info.cell_id);
+    ngap_handover_failure_t fail = {.amf_ue_ngap_id = UE->amf_ue_ngap_id,
+                                    .cause.type = NGAP_CAUSE_RADIO_NETWORK,
+                                    .cause.value = NGAP_CAUSE_RADIO_NETWORK_HO_FAILURE_IN_TARGET_5GC_NGRAN_NODE_OR_TARGET_SYSTEM};
+    target->ho_failure(rrc, UE->rrc_ue_id, &fail);
+    return;
+  }
 
   byte_array_t hoCommand = rrc_gNB_encode_HandoverCommand(UE, rrc);
   if (hoCommand.len < 0) {
@@ -475,7 +538,7 @@ static void nr_rrc_n2_ho_acknowledge(gNB_RRC_INST *rrc, gNB_RRC_UE_t *UE)
     ngap_handover_failure_t fail = {.amf_ue_ngap_id = UE->amf_ue_ngap_id,
                                     .cause.type = NGAP_CAUSE_RADIO_NETWORK,
                                     .cause.value = NGAP_CAUSE_RADIO_NETWORK_HO_FAILURE_IN_TARGET_5GC_NGRAN_NODE_OR_TARGET_SYSTEM};
-    UE->ho_context->target->ho_failure(rrc, UE->rrc_ue_id, &fail);
+    target->ho_failure(rrc, UE->rrc_ue_id, &fail);
     return;
   } else {
     LOG_D(NR_RRC, "HO LOG: Handover Command for UE %u Encoded (%ld bytes)\n", UE->rrc_ue_id, hoCommand.len);
@@ -525,8 +588,24 @@ void nr_rrc_trigger_n2_ho_target(gNB_RRC_INST *rrc, gNB_RRC_UE_t *ue)
   ho_success_t success = nr_rrc_n2_ho_complete;
   ho_failure_t failure = nr_rrc_n2_ho_failure;
 
-  const nr_rrc_du_container_t *target_du = get_du_for_ue(rrc, ue->rrc_ue_id);
-  nr_initiate_handover(rrc, ue, NULL, target_du, &ue->ho_context->target->ue_ho_prep_info, ack, success, NULL, failure);
+  // Get target cell (PCell or first cell from target DU)
+  nr_rrc_cell_container_t *target_cell = rrc_get_pcell_for_ue(ue);
+  if (target_cell == NULL) {
+    // Fallback: get first cell from DU
+    nr_rrc_du_container_t *target_du = get_du_for_ue(rrc, ue->rrc_ue_id);
+    if (target_du != NULL) {
+      FOR_EACH_SEQ_ARR(nr_rrc_cell_container_t **, cell_ptr, &target_du->cells) {
+        target_cell = *cell_ptr;
+        break; // Get first cell
+      }
+    }
+  }
+  if (target_cell == NULL) {
+    LOG_E(NR_RRC, "No target cell found for UE %d\n", ue->rrc_ue_id);
+    return;
+  }
+
+  nr_initiate_handover(rrc, ue, NULL, target_cell, &ue->ho_context->target->ue_ho_prep_info, ack, success, NULL, failure);
   FREE_AND_ZERO_BYTE_ARRAY(ue->ho_context->target->ue_ho_prep_info);
 
   NR_UE_NR_Capability_t *ue_cap = get_ue_nr_capability(ue->rnti, ue->ue_cap_buffer.buf, ue->ue_cap_buffer.len);
@@ -557,7 +636,14 @@ void nr_rrc_trigger_n2_ho(gNB_RRC_INST *rrc,
   }
 
   ue->ho_context = alloc_ho_ctx(HO_CTX_SOURCE);
-  ue->ho_context->source->du = get_du_for_ue(rrc, ue->rrc_ue_id);
+  // Get source cell (PCell)
+  nr_rrc_cell_container_t *source_cell = rrc_get_pcell_for_ue(ue);
+  if (source_cell == NULL) {
+    LOG_E(NR_RRC, "No source cell found for UE %d\n", ue->rrc_ue_id);
+    free_byte_array(hoPrepInfo);
+    return;
+  }
+  ue->ho_context->source->cell = source_cell;
   ue->ho_context->source->ho_status_transfer = rrc_gNB_send_NGAP_ul_ran_status_transfer;
   ue->ho_context->source->ho_cancel = nr_rrc_n2_ho_cancel;
 
@@ -576,42 +662,50 @@ void nr_HO_N2_trigger_telnet(gNB_RRC_INST *rrc, uint32_t neighbour_pci, uint32_t
     return;
   }
   gNB_RRC_UE_t *UE = &ue_context_p->ue_context;
-
-  struct nr_rrc_du_container_t *du = get_du_for_ue(rrc, rrc_ue_id);
-  if (du == NULL) {
-    LOG_E(NR_RRC, "N2 HO trigger failed for UE %d: Unknown DU\n", rrc_ue_id);
+  // Get UE's current PCell
+  nr_rrc_cell_container_t *pcell = rrc_get_pcell_for_ue(UE);
+  if (pcell == NULL) {
+    LOG_E(NR_RRC, "N2 HO trigger failed for UE %d: Unknown cell\n", rrc_ue_id);
     return;
   }
-  uint16_t scell_pci = du->setup_req->cell[0].info.nr_pci;
+
+  nr_rrc_du_container_t *du = get_du_by_assoc_id(rrc, pcell->assoc_id);
+  if (du == NULL) {
+    LOG_E(NR_RRC, "N2 HO trigger failed for UE %d: Unknown DU (assoc_id %d)\n", rrc_ue_id, pcell->assoc_id);
+    return;
+  }
+  uint16_t scell_pci = pcell->info.pci;
 
   // Simulate handover on the same cell (testing purposes)
   if (neighbour_pci == scell_pci) {
     LOG_I(NR_RRC, "UE %d: trigger handover on the same cell PCI=%d\n", rrc_ue_id, neighbour_pci);
     nr_neighbour_cell_t neighbourConfig = {
         .isIntraFrequencyNeighbour = true,
-        .gNB_ID = du->setup_req->gNB_DU_id,
-        .nrcell_id = du->setup_req->cell[0].info.nr_cellid,
-        .physicalCellId = du->setup_req->cell[0].info.nr_pci,
-        .plmn = du->setup_req->cell[0].info.plmn,
-        .subcarrierSpacing = du->setup_req->cell[0].info.tdd.tbw.scs,
+        .gNB_ID = du->gNB_DU_id,
+        .nrcell_id = pcell->info.cell_id,
+        .physicalCellId = pcell->info.pci,
+        .plmn = pcell->info.plmn,
+        .subcarrierSpacing = pcell->info.mode == NR_MODE_TDD ? pcell->info.tdd.dlul.scs : pcell->info.fdd.dl.scs,
     };
     nr_rrc_trigger_n2_ho(rrc, UE, neighbour_pci, &neighbourConfig);
     return;
   }
 
-  const f1ap_served_cell_info_t *scell_du = get_cell_information_by_phycellId(scell_pci);
-  DevAssert(scell_du);
   LOG_I(NR_RRC, "UE %d: triggered N2 HO, source PCI=%d to target PCI=%d\n", rrc_ue_id, scell_pci, neighbour_pci);
 
-  const neighbour_cell_configuration_t *cell = get_neighbour_cell_config(rrc, scell_du->nr_cellid);
-  const nr_neighbour_cell_t *neighbour = get_neighbour_cell_by_pci(cell, neighbour_pci);
+  const neighbour_cell_configuration_t *cell = get_neighbour_cell_config(rrc, pcell->info.cell_id);
+  if (cell == NULL) {
+    LOG_E(NR_RRC, "N2 HO trigger failed for UE %d: could not find neighbour cell with Cell ID=%ld\n", rrc_ue_id, pcell->info.cell_id);
+    return;
+  }
 
+  const nr_neighbour_cell_t *neighbour = get_neighbour_cell_by_pci(cell, neighbour_pci);
   if (neighbour == NULL) {
     LOG_E(NR_RRC, "N2 HO trigger failed for UE %d: could not find neighbour cell with PCI=%d\n", rrc_ue_id, neighbour_pci);
     return;
   }
 
-  nr_rrc_trigger_n2_ho(rrc, UE, scell_du->nr_pci, neighbour);
+  nr_rrc_trigger_n2_ho(rrc, UE, pcell->info.pci, neighbour);
 }
 
 // This function detects if there are at least two different ssbFrequency values, and if so, returns meas_timing_config;

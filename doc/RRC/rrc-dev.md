@@ -355,13 +355,213 @@ sequenceDiagram
 
 # Structures
 
-## Cells
+## DUs and Cells
 
-OAI 5G RRC does not actually handle multiple cells as of now, but multiple DUs,
-each being limited to one cell.
+OAI 5G RRC is enabling support for multiple DUs, with each DU potentially
+serving multiple cells (though currently each DU is limited to one cell in practice).
+The architecture separates DU management from cell management to enable future
+multi-cell per DU capability.
 
-Cell-related data is stored in `nr_rrc_du_container_t`, and kept in a tree
-indexed by the SCTP association ID.
+### DU Management
+
+DU-related data is stored in `nr_rrc_du_container_t`, and kept in a red-black
+tree indexed by the unique SCTP association ID (`assoc_id`). Each DU container stores:
+- DU identity and name
+- SCTP association ID for F1 interface communication
+- RRC version information
+- Sequential array of cell pointers (`cells`) - stores pointers to cells belonging to this DU (seq_arr_t)
+
+Key Functions:
+- `get_du_by_assoc_id()` - Lookup DU by SCTP association ID (O(log d) tree lookup)
+- `get_du_for_ue()` - Get DU associated with a specific UE
+- `find_target_du()` - Find a target DU for handover operations
+
+### Cell Management
+
+Cell-related data is stored in `nr_rrc_cell_container_t`. Cells are stored in **two** data structures:
+
+1. **Global cell tree** (`rrc->cells`): Red-black tree indexed by `cell_id`, containing all cells from all DUs. Used for efficient O(log N_CELL) lookups across all DUs.
+2. **DU cell array** (`du->cells`): Sequential array (seq_arr_t) of cell pointers, storing only cells belonging to that specific DU. Used for DU-specific operations.
+
+Each cell container stores:
+- Cell identity (NR Cell ID) and PCI (Physical Cell ID)
+- Link to serving DU via the unique `assoc_id`
+- Cell-specific information (PLMN, TAC, frequency, mode TDD/FDD)
+- MIB, SIB1, and MeasurementTimingConfiguration messages
+
+Key Functions:
+- `get_cell_by_cell_id()` - Lookup cell by NR Cell ID using global cell tree (O(log N_CELL) complexity)
+- `get_cell_by_pci()` - Lookup cell by Physical Cell ID using global cell tree (O(N_CELL) linear scan)
+- `rrc_get_cell_for_du()` - Lookup cell by cell_id within a specific DU's cell array (O(k) where k=cells per DU)
+- `rrc_find_duplicate_cell()` - Check for duplicate cell_id or PCI across all DUs using global tree
+- `rrc_add_cell_to_du()` - Add cell to DU's sequential array
+- `rrc_free_cell_container()` - Free cell container and associated ASN.1 structures
+
+Architecture Notes:
+- The `assoc_id` field (in cell and DUs containers) links cells to their serving DUs
+- When a DU connects via F1 Setup, cells are added to both the global tree and the DU's array
+- When a DU disconnects, cells are removed from both structures
+- Global tree enables efficient cross-DU cell lookups (O(log N_CELL))
+- DU array enables efficient per-DU cell iteration (O(k) where k=cells per DU)
+- Each DU maintains a sequential array of cell pointers
+
+#### DU and Cell Lifecycle
+
+The following diagram shows the lifecycle of DUs and their associated cells, including the main F1AP messages and internal operations:
+
+```mermaid
+sequenceDiagram
+  participant CellTree as Cell Tree
+  participant DUTree as DU Tree
+  participant CU as CU-CP
+  participant DU as gNB-DU
+  participant UE as UE
+
+  Note over DU,CellTree: DU Connection & Cell Registration
+  DU->>CU: F1AP F1 Setup Request(DU ID, Cell Info, MIB/SIB1)
+  Note over CU: Validate: PLMN match, DU ID uniqueness
+  CU->>CU: rrc_find_duplicate_cell() - Check cell_id/PCI uniqueness
+  Note over CU: Searches global cell tree(get_cell_by_cell_id, get_cell_by_pci)
+  CU->>CellTree: Search through global cell tree
+  alt Duplicate found
+    CU->>DU: F1AP F1 Setup Failure
+  end
+  alt Validation Success
+    CU->>CU: Create DU container (nr_rrc_du_container_t)
+    CU->>CU: seq_arr_init(&du->cells) - Initialize DU's cell array
+    CU->>DUTree: RB_INSERT(du) - Add DU to tree
+    CU->>CU: Create cell container (nr_rrc_cell_container_t)
+    CU->>CU: Extract MIB/SIB1from system info
+    CU->>CU: rrc_add_cell_to_du() - Add cell to DU's array
+    CU->>CellTree: RB_INSERT(cell) - Add cell to global tree
+    Note over CU,UE: Cell available for UE association
+    CU->>DU: F1AP F1 Setup Response(Cells to Activate, CU SIBs)
+    Note over CU,CellTree: DU and cell now active
+
+  UE->>CU: RRC Setup Request
+  Note over CU: rrc_handle_RRCSetupRequest()
+  CU->>CU: get_cell_by_cell_id(&rrc->cells) - Use global tree
+  Note over CU: UE Cell Association
+  CU->>CU: rrc_add_ue_serving_cell
+  else Validation Failure
+    CU->>DU: F1AP F1 Setup Failure(Cause: PLMN/ID mismatch, etc.)
+  end
+
+  Note over DU,CellTree: Optional: Cell Configuration Update
+  opt DU sends configuration update
+    DU->>CU: F1AP DU Configuration Update(Add/Modify/Delete cells)
+    loop For each cell to add
+      CU->>CU: rrc_find_duplicate_cell() - Check cell_id/PCI uniqueness
+      Note over CU: Searches global cell tree
+      CU->>CellTree: Search through global cell tree
+      alt Duplicate found
+        Note over CU: Reject cell addition
+      end
+    end
+    alt Cell Modification
+      CU->>CellTree: RB_FIND(cell) in global tree - Find cell by old cell_id
+      CU->>CU: update_cell_info() - Update cell container in place (MIB/SIB1)
+    else Cell Addition
+      CU->>CU: Create cell container
+      CU->>CU: rrc_add_cell_to_du() - Add cell to DU's array
+      CU->>CellTree: RB_INSERT(cell) - Add cell to global tree
+      Note over CU,UE: New cell available for UE association
+    end
+    CU->>DU: F1AP DU ConfigurationUpdate Acknowledge
+  end
+
+  Note over DU,CellTree: DU Disconnection & Cell Cleanup
+  DU-->>CU: F1AP Lost Connection(SCTP connection lost)
+  Note over CU: rrc_CU_process_f1_lost_connection()
+  CU->>DUTree: get_du_by_assoc_id(): RB_FIND(du) - Find DU by assoc_id
+  CU->>CU: FOR_EACH_SEQ_ARR - Iterate cells in DU's array
+  loop For each cell in DU's array
+    CU->>CellTree: RB_REMOVE(cell) - Remove from global tree
+    CU->>CU: rrc_free_cell_container() - Free cell resources
+  end
+  CU->>CU: seq_arr_free(&du->cells) - Free DU's cell array
+  CU->>DUTree: RB_REMOVE(du) - Remove DU from tree
+  CU->>CU: Free DU container
+  Note over CU: invalidate_du_connections()
+  loop For each UE:
+    CU->>CU: rrc_remove_ue_scells_from_du()
+    Note over CU: Trigger UE context release
+  end
+  Note over CU,CellTree: DU and all cells removed
+```
+
+Key Functions:
+- `rrc_gNB_process_f1_setup_req()` - Handles F1 Setup Request, creates DU and cell containers
+- `rrc_gNB_process_f1_du_configuration_update()` - Handles cell configuration updates
+- `rrc_CU_process_f1_lost_connection()` - Handles DU disconnection, removes all cells and DU
+
+### UE Cell Association Management
+
+The RRC maintains a per-UE association with serving cells, tracking which cells
+a UE is currently using. This replaces the previous single-cell assumption and
+enables proper multi-cell support where each UE can have multiple serving cells
+(one PCell and up to 31 SCells). The servCellIndex (TS 38.331) is tracked per-UE
+in the `ue_serving_cell_t` structure in the UE context (the same cell can have
+different servCellIndex values for different UEs).
+
+Data Structures:
+- `ue_serving_cell_t`: Stores serving cell information (nci, servCellIndex, assoc_id)
+- `gNB_RRC_UE_t.serving_cells`: Dynamic array (seq_arr_t) of serving cell entries
+- `gNB_RRC_UE_t.pcell`: Cached pointer to PCell container for O(1) access
+
+Key Functions:
+- `rrc_add_ue_serving_cell()` - Adds a new serving cell to UE's serving_cells array.
+  Caches `pcell` when adding PCell. Validates duplicates and enforces maximum of 32 serving cells.
+- `rrc_get_ue_serving_cell_by_id()` - Retrieves serving cell by servCellIndex (O(k) where k = number of serving cells for the UE)
+- `rrc_get_pcell_for_ue()` - Gets cell container for UE's PCell via cached pointer. (O(1) direct access)
+- `rrc_remove_ue_scells_from_du()` - Removes SCells belonging to a specific DU during
+  handover or DU disconnection. Uses stored `assoc_id` for O(k) access where k = number of serving cells for the UE.
+- `validate_ue_cell_association()` - Validates that UE's PCell exists and matches the
+  DU association from F1 UE data
+
+#### Handover and Cell Association Updates
+
+During handover procedures, the UE's cell associations are updated. The following diagram shows how SCells from the source DU are removed and the PCell is updated to the target cell:
+
+```mermaid
+sequenceDiagram
+  participant TargetDU as Target DU
+  participant CU as CU-CP
+
+  Note over CU,CU: F1 Handover Completion
+  TargetDU->>CU: F1AP UE Context Modification Response
+  Note over CU: rrc_CU_process_ue_context_modification_response()
+  Note over CU: Check: ho_context exists with source and target
+
+  alt F1 Handover in progress
+    CU->>CU: Update F1 UE data(du_assoc_id = target DU)
+    CU->>CU: Update RNTI(from source to target)
+    CU->>CU: rrc_remove_ue_scells_from_du()Remove SCells from source DU
+    Note over CU: Collect indices of SCells to delete
+    loop For each serving_cell in UE
+      Note over CU: Check if assoc_id matches source DU
+      alt SCell belongs to source DU
+        Note over CU: Add index to deletion list
+      end
+    end
+    Note over CU: Delete SCells from end to beginning(preserves PCell and other SCells)
+    CU->>CU: get_cell_by_cell_id() - Find target cell
+    CU->>CU: rrc_add_ue_serving_cell() - Add target cell as new PCell
+    Note over CU: Update serving_cells arrayCache new PCell pointer
+    CU->>CU: validate_ue_cell_association()Validate PCell matches DU
+    Note over CU: Handover complete:PCell updated, source SCells removed
+  end
+```
+
+## UE Context
+
+UE context information is stored in `gNB_RRC_UE_t`, which includes:
+- Serving cells tracking: Dynamic array of serving cells (PCell + SCells)
+- Cached PCell pointer: Direct access to PCell container for O(1) lookup
+- Security context: Keys, algorithms, and security state
+- Radio bearers: SRB and DRB configurations
+- PDU sessions: Active PDU session information
+- Handover context: Temporary data during handover procedures
 
 ## CU-UPs
 
