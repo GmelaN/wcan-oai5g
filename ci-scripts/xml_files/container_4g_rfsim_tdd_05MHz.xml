@@ -24,17 +24,20 @@
   <htmlTabRef>rfsim-4glte-tdd05mhz</htmlTabRef>
   <htmlTabName>Monolithic eNB - TDD 05MHz</htmlTabName>
   <htmlTabIcon>wrench</htmlTabIcon>
+
   <testCase>
     <class>Pull_Local_Registry</class>
     <desc>Pull Images from Local Registry</desc>
     <node>localhost</node>
     <images>oai-enb oai-lte-ue</images>
   </testCase>
+
   <testCase>
     <class>Create_Workspace</class>
     <desc>Create new Workspace</desc>
     <node>localhost</node>
   </testCase>
+
   <testCase>
     <class>Deploy_Object</class>
     <desc>Deploy Cassandra Database</desc>
@@ -42,11 +45,13 @@
     <yaml_path>ci-scripts/yaml_files/4g_rfsimulator_tdd_05MHz</yaml_path>
     <services>cassandra db_init</services>
   </testCase>
+
   <testCase>
     <class>IdleSleep</class>
     <desc>Sleep</desc>
     <idle_sleep_time_in_sec>30</idle_sleep_time_in_sec>
   </testCase>
+
   <testCase>
     <class>Deploy_Object</class>
     <desc>Deploy OAI 4G CoreNetwork</desc>
@@ -54,11 +59,13 @@
     <yaml_path>ci-scripts/yaml_files/4g_rfsimulator_tdd_05MHz</yaml_path>
     <services>oai_hss oai_mme oai_spgwc oai_spgwu trf_gen</services>
   </testCase>
+
   <testCase>
     <class>IdleSleep</class>
     <desc>Sleep</desc>
     <idle_sleep_time_in_sec>10</idle_sleep_time_in_sec>
   </testCase>
+
   <testCase>
     <class>Deploy_Object</class>
     <desc>Deploy OAI 4G eNB RF sim (TDD 05MHz)</desc>
@@ -66,11 +73,13 @@
     <yaml_path>ci-scripts/yaml_files/4g_rfsimulator_tdd_05MHz</yaml_path>
     <services>oai_enb0</services>
   </testCase>
+
   <testCase>
     <class>IdleSleep</class>
     <desc>Sleep</desc>
     <idle_sleep_time_in_sec>30</idle_sleep_time_in_sec>
   </testCase>
+
   <testCase>
     <class>Deploy_Object</class>
     <desc>Deploy OAI 4G LTE-UE RF sim (TDD 05MHz)</desc>
@@ -78,11 +87,13 @@
     <yaml_path>ci-scripts/yaml_files/4g_rfsimulator_tdd_05MHz</yaml_path>
     <services>oai_ue0</services>
   </testCase>
+
   <testCase>
     <class>IdleSleep</class>
     <desc>Sleep</desc>
     <idle_sleep_time_in_sec>10</idle_sleep_time_in_sec>
   </testCase>
+
   <testCase>
     <class>Ping</class>
     <desc>Ping Traffic-Gen from LTE-UE</desc>
@@ -93,6 +104,7 @@
     <ping_args>-c 20</ping_args>
     <ping_packetloss_threshold>5</ping_packetloss_threshold>
   </testCase>
+
   <testCase>
     <class>Ping</class>
     <desc>Ping LTE-UE from Traffic-Gen</desc>
@@ -103,6 +115,7 @@
     <ping_args>-c 20</ping_args>
     <ping_packetloss_threshold>5</ping_packetloss_threshold>
   </testCase>
+
   <testCase>
     <class>Iperf</class>
     <desc>Iperf UDP DL</desc>
@@ -114,6 +127,7 @@
     <iperf_packetloss_threshold>25</iperf_packetloss_threshold>
     <iperf_bitrate_threshold>80</iperf_bitrate_threshold>
   </testCase>
+
   <testCase>
     <class>Iperf</class>
     <desc>Iperf UDP UL</desc>
@@ -125,6 +139,7 @@
     <iperf_packetloss_threshold>25</iperf_packetloss_threshold>
     <iperf_bitrate_threshold>80</iperf_bitrate_threshold>
   </testCase>
+
   <testCase>
     <class>Undeploy_Object</class>
     <always_exec>true</always_exec>
@@ -132,6 +147,7 @@
     <node>localhost</node>
     <yaml_path>ci-scripts/yaml_files/4g_rfsimulator_tdd_05MHz</yaml_path>
   </testCase>
+
   <testCase>
     <class>Clean_Test_Server_Images</class>
     <always_exec>true</always_exec>
@@ -139,4 +155,5 @@
     <node>localhost</node>
     <images>oai-enb oai-lte-ue</images>
   </testCase>
+
 </testCaseList>

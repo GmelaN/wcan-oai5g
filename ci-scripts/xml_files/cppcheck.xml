@@ -24,14 +24,17 @@
   <htmlTabRef>build-tab</htmlTabRef>
   <htmlTabName>CPPCHECK Analysis</htmlTabName>
   <htmlTabIcon>wrench</htmlTabIcon>
+
   <testCase>
     <class>Create_Workspace</class>
     <desc>Create new Workspace</desc>
     <node>carabe</node>
   </testCase>
+
   <testCase>
     <class>Cppcheck_Analysis</class>
     <desc>Static Code Analysis with cppcheck</desc>
     <node>carabe</node>
   </testCase>
+
 </testCaseList>

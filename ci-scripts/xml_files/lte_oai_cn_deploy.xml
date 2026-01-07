@@ -24,9 +24,11 @@
   <htmlTabRef>epc-deploy-tab</htmlTabRef>
   <htmlTabName>EPC-Deploy</htmlTabName>
   <htmlTabIcon>log-in</htmlTabIcon>
+
   <testCase>
     <class>DeployCoreNetwork</class>
     <desc>Deploy EPC</desc>
     <cn_id>nano-cn4g</cn_id>
   </testCase>
+
 </testCaseList>

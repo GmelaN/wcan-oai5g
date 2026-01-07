@@ -24,23 +24,27 @@
   <htmlTabRef>rfsim-tdd-dora-5gnr-tdd</htmlTabRef>
   <htmlTabName>Monolithic do-ra TDD gNB</htmlTabName>
   <htmlTabIcon>wrench</htmlTabIcon>
+
   <testCase>
     <class>Pull_Local_Registry</class>
     <desc>Pull Images from Local Registry</desc>
     <node>localhost</node>
     <images>oai-gnb-asan oai-nr-ue-asan</images>
   </testCase>
+
   <testCase>
     <class>Create_Workspace</class>
     <desc>Create new Workspace</desc>
     <node>localhost</node>
   </testCase>
+
   <testCase>
     <class>Custom_Command</class>
     <desc>Clean-Up any residual volume</desc>
     <node>localhost</node>
     <command>docker volume rm 5g_rfsimulator_tdd_dora_rrc.config -f</command>
   </testCase>
+
   <testCase>
     <class>Deploy_Object</class>
     <desc>Deploy OAI gNB</desc>
@@ -48,6 +52,7 @@
     <yaml_path>ci-scripts/yaml_files/5g_rfsimulator_tdd_dora</yaml_path>
     <services>oai-gnb</services>
   </testCase>
+
   <testCase>
     <class>Deploy_Object</class>
     <desc>Deploy OAI NR-UE</desc>
@@ -55,11 +60,13 @@
     <yaml_path>ci-scripts/yaml_files/5g_rfsimulator_tdd_dora</yaml_path>
     <services>oai-nr-ue</services>
   </testCase>
+
   <testCase>
     <class>IdleSleep</class>
     <desc>Sleep</desc>
     <idle_sleep_time_in_sec>5</idle_sleep_time_in_sec>
   </testCase>
+
   <testCase>
     <class>Ping</class>
     <desc>Ping gNB from NR-UE</desc>
@@ -70,6 +77,7 @@
     <ping_args>-c20 -i0.2</ping_args>
     <ping_packetloss_threshold>0</ping_packetloss_threshold>
   </testCase>
+
   <testCase>
     <class>Ping</class>
     <desc>Ping NR-UE from gNB</desc>
@@ -80,6 +88,7 @@
     <ping_args>-c20 -i0.2</ping_args>
     <ping_packetloss_threshold>0</ping_packetloss_threshold>
   </testCase>
+
   <testCase>
     <class>Undeploy_Object</class>
     <always_exec>true</always_exec>
@@ -89,12 +98,14 @@
     <d_retx_th>0,0,0,0</d_retx_th>
     <u_retx_th>0,0,0,0</u_retx_th>
   </testCase>
+
   <testCase>
     <class>Custom_Command</class>
     <desc>Clean-Up any residual volume</desc>
     <node>localhost</node>
     <command>docker volume rm 5g_rfsimulator_tdd_dora_rrc.config -f</command>
   </testCase>
+
   <testCase>
     <class>Clean_Test_Server_Images</class>
     <always_exec>true</always_exec>
@@ -102,4 +113,5 @@
     <node>localhost</node>
     <images>oai-gnb-asan oai-nr-ue-asan</images>
   </testCase>
+
 </testCaseList>

@@ -24,9 +24,11 @@
   <htmlTabRef>cn5g-closure</htmlTabRef>
   <htmlTabName>CN5G-Closure</htmlTabName>
   <htmlTabIcon>log-out</htmlTabIcon>
+
   <testCase>
     <class>UndeployCoreNetwork</class>
     <desc>Terminate 5G Core</desc>
     <cn_id>oc-cn5g-20897</cn_id>
   </testCase>
+
 </testCaseList>

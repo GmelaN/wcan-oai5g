@@ -24,29 +24,34 @@
   <htmlTabRef>TEST-SA-FR1-N310-2x2-60MHz</htmlTabRef>
   <htmlTabName>60 MHz 2x2 TDD SA DSUUU</htmlTabName>
   <htmlTabIcon>tasks</htmlTabIcon>
+
   <testCase>
     <class>Custom_Command</class>
     <desc>Disable Sleep States</desc>
     <node>matix</node>
     <command>sudo cpupower idle-set -D 0</command>
   </testCase>
+
   <testCase>
     <class>Pull_Cluster_Image</class>
     <desc>Pull Images from Cluster</desc>
     <images>oai-gnb</images>
     <node>matix</node>
   </testCase>
+
   <testCase>
     <class>Detach_UE</class>
     <always_exec>true</always_exec>
     <desc>Detach UE</desc>
     <id>up2</id>
   </testCase>
+
   <testCase>
     <class>Create_Workspace</class>
     <desc>Create new Workspace</desc>
     <node>matix</node>
   </testCase>
+
   <testCase>
     <class>Deploy_Object</class>
     <desc>Deploy gNB (TDD/Band77/60MHz/N310) in a container</desc>
@@ -54,11 +59,13 @@
     <yaml_path>ci-scripts/yaml_files/5g_sa_n310_2x2_60MHz</yaml_path>
     <num_attempts>3</num_attempts>
   </testCase>
+
   <testCase>
     <class>Attach_UE</class>
     <desc>Attach UE</desc>
     <id>up2</id>
   </testCase>
+
   <testCase>
     <class>Ping</class>
     <desc>Ping: 100pings in 20sec</desc>
@@ -68,6 +75,7 @@
     <ping_packetloss_threshold>1</ping_packetloss_threshold>
     <ping_rttavg_threshold>15</ping_rttavg_threshold>
   </testCase>
+
   <testCase>
     <class>Iperf</class>
     <desc>iperf (DL/150Mbps/UDP)(30 sec)(single-ue profile)</desc>
@@ -77,6 +85,7 @@
     <iperf_packetloss_threshold>25</iperf_packetloss_threshold>
     <iperf_bitrate_threshold>80</iperf_bitrate_threshold>
   </testCase>
+
   <testCase>
     <class>Iperf</class>
     <desc>iperf (UL/250Mbps/UDP)(30 sec)(single-ue profile)</desc>
@@ -86,6 +95,7 @@
     <iperf_packetloss_threshold>10</iperf_packetloss_threshold>
     <iperf_bitrate_threshold>70</iperf_bitrate_threshold>
   </testCase>
+
   <testCase>
     <class>Iperf</class>
     <desc>iperf (BIDIR TCP)(30 sec)(single-ue profile)</desc>
@@ -93,17 +103,20 @@
     <svr_id>matix-cn5g</svr_id>
     <id>up2</id>
   </testCase>
+
   <testCase>
     <class>Detach_UE</class>
     <always_exec>true</always_exec>
     <desc>Detach UE</desc>
     <id>up2</id>
   </testCase>
+
   <testCase>
     <class>IdleSleep</class>
     <desc>Sleep</desc>
     <idle_sleep_time_in_sec>5</idle_sleep_time_in_sec>
   </testCase>
+
   <testCase>
     <class>Undeploy_Object</class>
     <always_exec>true</always_exec>
@@ -113,6 +126,7 @@
     <d_retx_th>15,100,100,100</d_retx_th>
     <u_retx_th>20,100,100,100</u_retx_th>
   </testCase>
+
   <testCase>
     <class>Custom_Command</class>
     <always_exec>true</always_exec>
@@ -120,6 +134,7 @@
     <node>matix</node>
     <command>sudo cpupower idle-set -E</command>
   </testCase>
+
   <testCase>
     <class>Clean_Test_Server_Images</class>
     <always_exec>true</always_exec>
@@ -127,4 +142,5 @@
     <node>matix</node>
     <images>oai-gnb</images>
   </testCase>
+
 </testCaseList>

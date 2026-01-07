@@ -24,9 +24,11 @@
   <htmlTabRef>formatting-tab</htmlTabRef>
   <htmlTabName>License and Formatting Checks</htmlTabName>
   <htmlTabIcon>wrench</htmlTabIcon>
+
   <testCase>
     <class>LicenceAndFormattingCheck</class>
     <desc>License and Formatting Checks</desc>
     <node>obelix</node>
   </testCase>
+
 </testCaseList>

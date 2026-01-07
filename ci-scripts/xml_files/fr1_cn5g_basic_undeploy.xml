@@ -24,9 +24,11 @@
   <htmlTabRef>cn5g-stop-tab</htmlTabRef>
   <htmlTabName>CN5G-Stop</htmlTabName>
   <htmlTabIcon>log-in</htmlTabIcon>
+
   <testCase>
     <class>UndeployCoreNetwork</class>
     <desc>Terminate 5G Core</desc>
     <cn_id>matix-cn5g</cn_id>
   </testCase>
+
 </testCaseList>

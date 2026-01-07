@@ -24,17 +24,20 @@
   <htmlTabRef>rfsim-5gnr-f1-n2-ho</htmlTabRef>
   <htmlTabName>F1 SA TDD N2 Handover</htmlTabName>
   <htmlTabIcon>wrench</htmlTabIcon>
+
   <testCase>
     <class>Pull_Local_Registry</class>
     <desc>Pull Images from Local Registry</desc>
     <node>localhost</node>
     <images>oai-gnb-asan oai-nr-cuup-asan oai-nr-ue-asan</images>
   </testCase>
+
   <testCase>
     <class>Create_Workspace</class>
     <desc>Create new Workspace</desc>
     <node>localhost</node>
   </testCase>
+
   <testCase>
     <class>Deploy_Object</class>
     <desc>Deploy OAI 5G CoreNetwork</desc>
@@ -42,6 +45,7 @@
     <yaml_path>ci-scripts/yaml_files/5g_rfsimulator_n2_ho</yaml_path>
     <services>mysql oai-amf oai-smf oai-upf oai-ext-dn</services>
   </testCase>
+
   <testCase>
     <class>Deploy_Object</class>
     <desc>Deploy OAI 5G CU-CP/CU-UP/DU 0 + UE RFsim SA</desc>
@@ -49,12 +53,14 @@
     <yaml_path>ci-scripts/yaml_files/5g_rfsimulator_n2_ho</yaml_path>
     <services>oai-cucp-0 oai-cuup-0 oai-du-0 oai-nr-ue</services>
   </testCase>
+
   <testCase>
     <class>Attach_UE</class>
     <desc>Attach OAI UE (Wait for IP)</desc>
     <id>rfsim5g_ue</id>
     <node>localhost</node>
   </testCase>
+
   <testCase>
     <class>Ping</class>
     <desc>Ping NR-UE from ext-dn</desc>
@@ -65,6 +71,7 @@
     <ping_args>-c 50 -i 0.25</ping_args>
     <ping_packetloss_threshold>5</ping_packetloss_threshold>
   </testCase>
+
   <testCase>
     <class>Deploy_Object</class>
     <desc>Deploy OAI 5G CU-CP/CU-UP/DU 1 RFsim SA</desc>
@@ -72,11 +79,13 @@
     <yaml_path>ci-scripts/yaml_files/5g_rfsimulator_n2_ho</yaml_path>
     <services>oai-cucp-1 oai-cuup-1 oai-du-1</services>
   </testCase>
+
   <testCase>
     <class>IdleSleep</class>
     <desc>Sleep</desc>
     <idle_sleep_time_in_sec>5</idle_sleep_time_in_sec>
   </testCase>
+
   <testCase>
     <class>Custom_Command</class>
     <desc>Trigger N2 Handover</desc>
@@ -84,6 +93,7 @@
     <command>echo ci trigger_n2_ho 1,1 | ncat 192.168.71.150 9090</command>
     <command_fail>yes</command_fail>
   </testCase>
+
   <testCase>
     <class>Ping</class>
     <desc>Ping NR-UE from ext-dn</desc>
@@ -94,6 +104,7 @@
     <ping_args>-c 50 -i 0.25</ping_args>
     <ping_packetloss_threshold>5</ping_packetloss_threshold>
   </testCase>
+
   <testCase>
     <class>Ping</class>
     <desc>Ping ext-dn from NR-UE</desc>
@@ -104,12 +115,14 @@
     <ping_args>-c 50 -i 0.25</ping_args>
     <ping_packetloss_threshold>10</ping_packetloss_threshold>
   </testCase>
+
   <testCase>
     <class>Custom_Command</class>
     <desc>UE (1) connected to DU-PCI 1?</desc>
     <node>localhost</node>
     <command>echo ci fetch_du_by_ue_id 1 | ncat 192.168.71.180 9090 | grep "1234"</command>
   </testCase>
+
   <testCase>
     <class>Iperf</class>
     <desc>Iperf (DL/10Mbps/UDP)(20 sec)</desc>
@@ -121,6 +134,7 @@
     <iperf_packetloss_threshold>5</iperf_packetloss_threshold>
     <iperf_bitrate_threshold>90</iperf_bitrate_threshold>
   </testCase>
+
   <testCase>
     <class>Iperf</class>
     <desc>Iperf (UL/4Mbps/UDP)(20 sec)</desc>
@@ -132,6 +146,7 @@
     <iperf_packetloss_threshold>5</iperf_packetloss_threshold>
     <iperf_bitrate_threshold>90</iperf_bitrate_threshold>
   </testCase>
+
   <testCase>
     <class>Custom_Command</class>
     <desc>Trigger N2 Handover</desc>
@@ -139,6 +154,7 @@
     <command>echo ci trigger_n2_ho 0,1 | ncat 192.168.71.180 9090</command>
     <command_fail>yes</command_fail>
   </testCase>
+
   <testCase>
     <class>Ping</class>
     <desc>Ping NR-UE from ext-dn</desc>
@@ -149,6 +165,7 @@
     <ping_args>-c 50 -i 0.25</ping_args>
     <ping_packetloss_threshold>5</ping_packetloss_threshold>
   </testCase>
+
   <testCase>
     <class>Ping</class>
     <desc>Ping ext-dn from NR-UE</desc>
@@ -159,12 +176,14 @@
     <ping_args>-c 50 -i 0.25</ping_args>
     <ping_packetloss_threshold>10</ping_packetloss_threshold>
   </testCase>
+
   <testCase>
     <class>Custom_Command</class>
     <desc>UE (1) connected to DU-PCI 0?</desc>
     <node>localhost</node>
     <command>echo ci fetch_du_by_ue_id 1 | ncat 192.168.71.150 9090 | grep "3584"</command>
   </testCase>
+
   <testCase>
     <class>Custom_Command</class>
     <desc>Trigger N2 Handover</desc>
@@ -172,6 +191,7 @@
     <command>echo ci trigger_n2_ho 1,1 | ncat 192.168.71.150 9090</command>
     <command_fail>yes</command_fail>
   </testCase>
+
   <testCase>
     <class>Ping</class>
     <desc>Ping NR-UE from ext-dn</desc>
@@ -182,6 +202,7 @@
     <ping_args>-c 50 -i 0.25</ping_args>
     <ping_packetloss_threshold>5</ping_packetloss_threshold>
   </testCase>
+
   <testCase>
     <class>Ping</class>
     <desc>Ping ext-dn from NR-UE</desc>
@@ -192,12 +213,14 @@
     <ping_args>-c 50 -i 0.25</ping_args>
     <ping_packetloss_threshold>10</ping_packetloss_threshold>
   </testCase>
+
   <testCase>
     <class>Custom_Command</class>
     <desc>UE (1) connected to DU-PCI 1?</desc>
     <node>localhost</node>
     <command>echo ci fetch_du_by_ue_id 1 | ncat 192.168.71.180 9090 | grep "1234"</command>
   </testCase>
+
   <testCase>
     <class>Undeploy_Object</class>
     <always_exec>true</always_exec>
@@ -207,6 +230,7 @@
     <d_retx_th>10,100,100,100</d_retx_th>
     <u_retx_th>10,100,100,100</u_retx_th>
   </testCase>
+
   <testCase>
     <class>Clean_Test_Server_Images</class>
     <always_exec>true</always_exec>
@@ -214,4 +238,5 @@
     <node>localhost</node>
     <images>oai-gnb-asan oai-nr-cuup-asan oai-nr-ue-asan</images>
   </testCase>
+
 </testCaseList>

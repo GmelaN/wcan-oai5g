@@ -24,24 +24,28 @@
   <htmlTabRef>rfsim-5gnr-flexric</htmlTabRef>
   <htmlTabName>Monolithic SA TDD gNB and FlexRic Integration</htmlTabName>
   <htmlTabIcon>wrench</htmlTabIcon>
+
   <testCase>
     <class>Pull_Local_Registry</class>
     <desc>Pull Images from Local Registry</desc>
     <node>localhost</node>
     <images>oai-gnb oai-nr-ue</images>
   </testCase>
+
   <testCase>
     <class>Pull_Local_Registry</class>
     <desc>Pull Images from Local Registry</desc>
     <node>localhost</node>
     <images>oai-flexric</images>
   </testCase>
+
   <testCase>
     <class>Custom_Command</class>
     <desc>Updating CN5G images</desc>
     <node>localhost</node>
     <command>docker compose -f ../doc/tutorial_resources/oai-cn5g/docker-compose.yaml pull</command>
   </testCase>
+
   <testCase>
     <class>Deploy_Object</class>
     <desc>Deploy OAI 5G CoreNetwork</desc>
@@ -49,6 +53,7 @@
     <yaml_path>doc/tutorial_resources/oai-cn5g</yaml_path>
     <services>mysql oai-nrf oai-udr oai-udm oai-ausf oai-amf oai-smf oai-upf oai-ext-dn</services>
   </testCase>
+
   <testCase>
     <class>Deploy_Object</class>
     <desc>Deploy OAI nearRT-RIC</desc>
@@ -56,6 +61,7 @@
     <yaml_path>ci-scripts/yaml_files/5g_rfsimulator_flexric</yaml_path>
     <services>nearRT-RIC</services>
   </testCase>
+
   <testCase>
     <class>Deploy_Object</class>
     <desc>Deploy OAI 5G gNB in RF sim SA</desc>
@@ -63,6 +69,7 @@
     <yaml_path>ci-scripts/yaml_files/5g_rfsimulator_flexric</yaml_path>
     <services>oai-gnb</services>
   </testCase>
+
   <testCase>
     <class>Deploy_Object</class>
     <desc>Deploy RC monitoring</desc>
@@ -70,6 +77,7 @@
     <yaml_path>ci-scripts/yaml_files/5g_rfsimulator_flexric</yaml_path>
     <services>xapp-rc-moni</services>
   </testCase>
+
   <testCase>
     <class>Deploy_Object</class>
     <desc>Deploy 2 OAI 5G NR-UEs in RF sim SA</desc>
@@ -77,12 +85,14 @@
     <yaml_path>ci-scripts/yaml_files/5g_rfsimulator_flexric</yaml_path>
     <services>oai-nr-ue oai-nr-ue2</services>
   </testCase>
+
   <testCase>
     <class>Attach_UE</class>
     <desc>Attach OAI UE 1 and 2</desc>
     <id>rfsim5g_ue rfsim5g_ue2</id>
     <node>carabe</node>
   </testCase>
+
   <testCase>
     <class>Deploy_Object</class>
     <desc>Deploy KPM monitoring</desc>
@@ -90,6 +100,7 @@
     <yaml_path>ci-scripts/yaml_files/5g_rfsimulator_flexric</yaml_path>
     <services>xapp-kpm-moni</services>
   </testCase>
+
   <testCase>
     <class>Deploy_Object</class>
     <desc>Deploy KPM monitoring and RC control</desc>
@@ -97,6 +108,7 @@
     <yaml_path>ci-scripts/yaml_files/5g_rfsimulator_flexric</yaml_path>
     <services>xapp-kpm-rc</services>
   </testCase>
+
   <testCase>
     <class>Deploy_Object</class>
     <desc>Deploy custom SMs monitoring</desc>
@@ -104,6 +116,7 @@
     <yaml_path>ci-scripts/yaml_files/5g_rfsimulator_flexric</yaml_path>
     <services>xapp-gtp-mac-rlc-pdcp-moni</services>
   </testCase>
+
   <testCase>
     <class>Ping</class>
     <desc>Ping ext-dn from both UEs</desc>
@@ -114,12 +127,14 @@
     <ping_args>-c 20</ping_args>
     <ping_packetloss_threshold>5</ping_packetloss_threshold>
   </testCase>
+
   <testCase>
     <class>Detach_UE</class>
     <desc>Detach OAI UE 1 and 2</desc>
     <id>rfsim5g_ue rfsim5g_ue2</id>
     <node>carabe</node>
   </testCase>
+
   <testCase>
     <class>Stop_Object</class>
     <desc>Stop RC monitoring xApp</desc>
@@ -127,6 +142,7 @@
     <yaml_path>ci-scripts/yaml_files/5g_rfsimulator_flexric</yaml_path>
     <services>xapp-rc-moni</services>
   </testCase>
+
   <testCase>
     <class>Stop_Object</class>
     <desc>Stop KPM monitoring xApp</desc>
@@ -134,6 +150,7 @@
     <yaml_path>ci-scripts/yaml_files/5g_rfsimulator_flexric</yaml_path>
     <services>xapp-kpm-moni</services>
   </testCase>
+
   <testCase>
     <class>Stop_Object</class>
     <desc>Stop KPM monitoring and RC control xApp</desc>
@@ -141,6 +158,7 @@
     <yaml_path>ci-scripts/yaml_files/5g_rfsimulator_flexric</yaml_path>
     <services>xapp-kpm-rc</services>
   </testCase>
+
   <testCase>
     <class>Stop_Object</class>
     <desc>Stop custom SMs monitoring xApp</desc>
@@ -148,6 +166,7 @@
     <yaml_path>ci-scripts/yaml_files/5g_rfsimulator_flexric</yaml_path>
     <services>xapp-gtp-mac-rlc-pdcp-moni</services>
   </testCase>
+
   <testCase>
     <class>Stop_Object</class>
     <desc>Stop OAI UEs</desc>
@@ -155,6 +174,7 @@
     <yaml_path>ci-scripts/yaml_files/5g_rfsimulator_flexric</yaml_path>
     <services>oai-nr-ue oai-nr-ue2</services>
   </testCase>
+
   <testCase>
     <class>Stop_Object</class>
     <desc>Stop OAI gNB</desc>
@@ -162,6 +182,7 @@
     <yaml_path>ci-scripts/yaml_files/5g_rfsimulator_flexric</yaml_path>
     <services>oai-gnb</services>
   </testCase>
+
   <testCase>
     <class>Stop_Object</class>
     <desc>Stop nearRT-RIC</desc>
@@ -169,6 +190,7 @@
     <yaml_path>ci-scripts/yaml_files/5g_rfsimulator_flexric</yaml_path>
     <services>nearRT-RIC</services>
   </testCase>
+
   <testCase>
     <class>Undeploy_Object</class>
     <desc>Undeploy RAN and FlexRIC</desc>
@@ -176,6 +198,7 @@
     <yaml_path>ci-scripts/yaml_files/5g_rfsimulator_flexric</yaml_path>
     <always_exec>true</always_exec>
   </testCase>
+
   <testCase>
     <class>Undeploy_Object</class>
     <desc>Undeploy Core Network</desc>
@@ -183,6 +206,7 @@
     <yaml_path>doc/tutorial_resources/oai-cn5g</yaml_path>
     <always_exec>true</always_exec>
   </testCase>
+
   <testCase>
     <class>Clean_Test_Server_Images</class>
     <desc>Clean Test Images on Test Server</desc>
@@ -190,6 +214,7 @@
     <images>oai-gnb oai-nr-ue</images>
     <always_exec>true</always_exec>
   </testCase>
+
   <testCase>
     <class>Clean_Test_Server_Images</class>
     <desc>Clean Test Images on Test Server</desc>
@@ -197,4 +222,5 @@
     <images>oai-flexric</images>
     <always_exec>true</always_exec>
   </testCase>
+
 </testCaseList>

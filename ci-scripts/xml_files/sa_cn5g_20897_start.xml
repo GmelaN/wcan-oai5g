@@ -24,9 +24,11 @@
   <htmlTabRef>cn5g-start-tab</htmlTabRef>
   <htmlTabName>CN5G-Start</htmlTabName>
   <htmlTabIcon>log-in</htmlTabIcon>
+
   <testCase>
     <class>DeployCoreNetwork</class>
     <desc>Initialize 5G Core</desc>
     <cn_id>oc-cn5g-20897</cn_id>
   </testCase>
+
 </testCaseList>

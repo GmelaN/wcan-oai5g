@@ -24,17 +24,20 @@
   <htmlTabRef>l2sim-4glte-tdd</htmlTabRef>
   <htmlTabName>Testing 4G LTE L2 sim - FDD eNB</htmlTabName>
   <htmlTabIcon>wrench</htmlTabIcon>
+
   <testCase>
     <class>Pull_Local_Registry</class>
     <desc>Pull Images from Local Registry</desc>
     <node>localhost</node>
     <images>oai-enb oai-lte-ue</images>
   </testCase>
+
   <testCase>
     <class>Create_Workspace</class>
     <desc>Create new Workspace</desc>
     <node>localhost</node>
   </testCase>
+
   <testCase>
     <class>Deploy_Object</class>
     <desc>Deploy Cassandra Database</desc>
@@ -42,6 +45,7 @@
     <yaml_path>ci-scripts/yaml_files/4g_l2sim_fdd</yaml_path>
     <services>cassandra db_init</services>
   </testCase>
+
   <testCase>
     <class>Deploy_Object</class>
     <desc>Deploy OAI 4G CoreNetwork</desc>
@@ -49,6 +53,7 @@
     <yaml_path>ci-scripts/yaml_files/4g_l2sim_fdd</yaml_path>
     <services>oai_hss redis magma_mme oai_spgwc oai_spgwu trf_gen</services>
   </testCase>
+
   <testCase>
     <class>Deploy_Object</class>
     <desc>Deploy OAI 4G eNB L2 sim</desc>
@@ -56,6 +61,7 @@
     <yaml_path>ci-scripts/yaml_files/4g_l2sim_fdd</yaml_path>
     <services>oai_enb</services>
   </testCase>
+
   <testCase>
     <class>Deploy_Object</class>
     <desc>Deploy OAI L2 sim 4G LTE-UE 1 and Proxy</desc>
@@ -63,12 +69,14 @@
     <yaml_path>ci-scripts/yaml_files/4g_l2sim_fdd</yaml_path>
     <services>proxy oai_ue1</services>
   </testCase>
+
   <testCase>
     <class>Attach_UE</class>
     <desc>Attach OAI UE</desc>
     <id>l2sim4g_ue</id>
     <node>localhost</node>
   </testCase>
+
   <testCase>
     <class>Ping</class>
     <desc>Ping trf-gen from LTE-UE 1</desc>
@@ -79,6 +87,7 @@
     <ping_args>-c 20</ping_args>
     <ping_packetloss_threshold>0</ping_packetloss_threshold>
   </testCase>
+
   <testCase>
     <class>Ping</class>
     <desc>Ping LTE-UE 1 from trf-gen</desc>
@@ -89,6 +98,7 @@
     <ping_args>-c 20</ping_args>
     <ping_packetloss_threshold>0</ping_packetloss_threshold>
   </testCase>
+
   <testCase>
     <class>Iperf</class>
     <desc>Iperf UDP Downlink</desc>
@@ -100,6 +110,7 @@
     <iperf_packetloss_threshold>25</iperf_packetloss_threshold>
     <iperf_bitrate_threshold>80</iperf_bitrate_threshold>
   </testCase>
+
   <testCase>
     <class>Iperf</class>
     <desc>Iperf UDP Uplink</desc>
@@ -111,6 +122,7 @@
     <iperf_packetloss_threshold>25</iperf_packetloss_threshold>
     <iperf_bitrate_threshold>80</iperf_bitrate_threshold>
   </testCase>
+
   <testCase>
     <class>Undeploy_Object</class>
     <always_exec>true</always_exec>
@@ -118,6 +130,7 @@
     <desc>Undeploy all OAI 4G stack</desc>
     <yaml_path>ci-scripts/yaml_files/4g_l2sim_fdd</yaml_path>
   </testCase>
+
   <testCase>
     <class>Clean_Test_Server_Images</class>
     <always_exec>true</always_exec>
@@ -125,4 +138,5 @@
     <node>localhost</node>
     <images>oai-enb oai-lte-ue</images>
   </testCase>
+
 </testCaseList>

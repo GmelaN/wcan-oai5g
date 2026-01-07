@@ -25,45 +25,53 @@
   <htmlTabRef>TEST-LTE-2x2-N3XX-TM1</htmlTabRef>
   <htmlTabName>2.6 Ghz TDD LTE 2x2 TM1</htmlTabName>
   <htmlTabIcon>tasks</htmlTabIcon>
+
   <testCase>
     <class>Pull_Local_Registry</class>
     <desc>Pull Images from Local Registry</desc>
     <node>obelix</node>
     <images>oai-enb</images>
   </testCase>
+
   <testCase>
     <class>Custom_Command</class>
     <desc>Disable Sleep States</desc>
     <node>obelix</node>
     <command>sudo cpupower idle-set -D 0</command>
   </testCase>
+
   <testCase>
     <class>Detach_UE</class>
     <always_exec>true</always_exec>
     <desc>Detach UE</desc>
     <id>up2</id>
   </testCase>
+
   <testCase>
     <class>Create_Workspace</class>
     <desc>Create new Workspace</desc>
     <node>obelix</node>
   </testCase>
+
   <testCase>
     <class>Deploy_Object</class>
     <desc>Deploy eNB (TDD/Band38/2.6Ghz/N3XX) in a container</desc>
     <node>obelix</node>
     <yaml_path>ci-scripts/yaml_files/lte_n3xx_tdd_2x2_tm1</yaml_path>
   </testCase>
+
   <testCase>
     <class>Attach_UE</class>
     <desc>Attach UE</desc>
     <id>up2</id>
   </testCase>
+
   <testCase>
     <class>IdleSleep</class>
     <desc>Sleep</desc>
     <idle_sleep_time_in_sec>5</idle_sleep_time_in_sec>
   </testCase>
+
   <testCase>
     <class>Ping</class>
     <desc>Ping: 20 pings</desc>
@@ -73,6 +81,7 @@
     <ping_packetloss_threshold>1</ping_packetloss_threshold>
     <ping_rttavg_threshold>60</ping_rttavg_threshold>
   </testCase>
+
   <testCase>
     <class>Ping</class>
     <desc>Ping: 100 pings, size 1024</desc>
@@ -82,6 +91,7 @@
     <ping_packetloss_threshold>1</ping_packetloss_threshold>
     <ping_rttavg_threshold>60</ping_rttavg_threshold>
   </testCase>
+
   <testCase>
     <class>Iperf</class>
     <desc>iperf (DL/26Mbps/UDP)(60 sec)(single-ue profile)</desc>
@@ -91,6 +101,7 @@
     <iperf_packetloss_threshold>5</iperf_packetloss_threshold>
     <iperf_bitrate_threshold>95</iperf_bitrate_threshold>
   </testCase>
+
   <testCase>
     <class>Iperf</class>
     <desc>iperf (UL/7Mbps/UDP)(60 sec)(single-ue profile)</desc>
@@ -100,12 +111,14 @@
     <iperf_packetloss_threshold>5</iperf_packetloss_threshold>
     <iperf_bitrate_threshold>95</iperf_bitrate_threshold>
   </testCase>
+
   <testCase>
     <class>Detach_UE</class>
     <always_exec>true</always_exec>
     <desc>Detach UE</desc>
     <id>up2</id>
   </testCase>
+
   <testCase>
     <class>Undeploy_Object</class>
     <always_exec>true</always_exec>
@@ -113,6 +126,7 @@
     <node>obelix</node>
     <yaml_path>ci-scripts/yaml_files/lte_n3xx_tdd_2x2_tm1</yaml_path>
   </testCase>
+
   <testCase>
     <class>Clean_Test_Server_Images</class>
     <always_exec>true</always_exec>
@@ -120,4 +134,5 @@
     <node>obelix</node>
     <images>oai-enb</images>
   </testCase>
+
 </testCaseList>

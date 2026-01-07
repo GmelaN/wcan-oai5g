@@ -24,9 +24,11 @@
   <htmlTabRef>epc-undeploy-tab</htmlTabRef>
   <htmlTabName>EPC-Undeploy</htmlTabName>
   <htmlTabIcon>log-out</htmlTabIcon>
+
   <testCase>
     <class>UndeployCoreNetwork</class>
     <desc>Undeploy EPC</desc>
     <cn_id>porcepix-cn4g</cn_id>
   </testCase>
+
 </testCaseList>

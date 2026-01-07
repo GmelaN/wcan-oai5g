@@ -24,34 +24,40 @@
   <htmlTabRef>test-5g-fhi72-metanoia-2x2</htmlTabRef>
   <htmlTabName>100 MHz TDD SA METANOIA</htmlTabName>
   <htmlTabIcon>tasks</htmlTabIcon>
+
   <testCase>
     <class>Custom_Script</class>
     <desc>Setup sriov and network interfaces Metanoia</desc>
     <node>cacofonix</node>
     <script>yaml_files/sa_fhi_7.2_metanoia_2x2_gnb/setup_sriov_metanoia.sh</script>
   </testCase>
+
   <testCase>
     <class>Pull_Local_Registry</class>
     <desc>Pull Images from Local Registry</desc>
     <node>cacofonix</node>
     <images>oai-gnb-fhi72</images>
   </testCase>
+
   <testCase>
     <class>Create_Workspace</class>
     <desc>Create new Workspace for server 0</desc>
     <node>cacofonix</node>
   </testCase>
+
   <testCase>
     <class>Deploy_Object</class>
     <desc>Deploy gNB (TDD/Band78/100MHz/Metanoia) in a container</desc>
     <node>cacofonix</node>
     <yaml_path>ci-scripts/yaml_files/sa_fhi_7.2_metanoia_2x2_gnb</yaml_path>
   </testCase>
+
   <testCase>
     <class>Attach_UE</class>
     <desc>Attach UE</desc>
     <id>up2-fhi72</id>
   </testCase>
+
   <testCase>
     <class>Ping</class>
     <desc>Ping: 100 pings in 10 sec</desc>
@@ -61,6 +67,7 @@
     <ping_packetloss_threshold>1</ping_packetloss_threshold>
     <ping_rttavg_threshold>15</ping_rttavg_threshold>
   </testCase>
+
   <testCase>
     <class>Iperf</class>
     <desc>iperf (DL/570Mbps/UDP)(30 sec)</desc>
@@ -71,6 +78,7 @@
     <iperf_profile>balanced</iperf_profile>
     <svr_id>oc-cn5g-20897</svr_id>
   </testCase>
+
   <testCase>
     <class>Iperf</class>
     <desc>iperf (UL/100Mbps/UDP)(30 sec)</desc>
@@ -81,6 +89,7 @@
     <iperf_profile>balanced</iperf_profile>
     <svr_id>oc-cn5g-20897</svr_id>
   </testCase>
+
   <testCase>
     <class>Iperf</class>
     <desc>iperf (DL/TCP)(30 sec)</desc>
@@ -89,6 +98,7 @@
     <iperf_tcp_rate_target>80</iperf_tcp_rate_target>
     <svr_id>oc-cn5g-20897</svr_id>
   </testCase>
+
   <testCase>
     <class>Iperf</class>
     <desc>iperf (UL/TCP)(30 sec)</desc>
@@ -97,17 +107,20 @@
     <iperf_tcp_rate_target>80</iperf_tcp_rate_target>
     <svr_id>oc-cn5g-20897</svr_id>
   </testCase>
+
   <testCase>
     <class>Detach_UE</class>
     <always_exec>true</always_exec>
     <desc>Detach UE</desc>
     <id>up2-fhi72</id>
   </testCase>
+
   <testCase>
     <class>IdleSleep</class>
     <desc>Sleep</desc>
     <idle_sleep_time_in_sec>5</idle_sleep_time_in_sec>
   </testCase>
+
   <testCase>
     <class>Undeploy_Object</class>
     <always_exec>true</always_exec>
@@ -115,6 +128,7 @@
     <node>cacofonix</node>
     <yaml_path>ci-scripts/yaml_files/sa_fhi_7.2_metanoia_2x2_gnb</yaml_path>
   </testCase>
+
   <testCase>
     <class>Clean_Test_Server_Images</class>
     <always_exec>true</always_exec>
@@ -122,6 +136,7 @@
     <node>cacofonix</node>
     <images>oai-gnb-fhi72</images>
   </testCase>
+
   <testCase>
     <class>Custom_Script</class>
     <always_exec>true</always_exec>
@@ -129,4 +144,5 @@
     <node>cacofonix</node>
     <script>yaml_files/sa_fhi_7.2_metanoia_2x2_gnb/setup_cleanup.sh</script>
   </testCase>
+
 </testCaseList>
