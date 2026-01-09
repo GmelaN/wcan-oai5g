@@ -502,14 +502,11 @@ elif re.match('^TesteNB$', mode, re.IGNORECASE) or re.match('^TestUE$', mode, re
 	task_set_succeeded = True
 	HTML.startTime=int(round(time.time() * 1000))
 
-	i = 0
 	for index, test in enumerate(all_tests, start=1):
 		if test_runner_abort:
 			task_set_succeeded = False
 		test_case_id = f"{index:06d}"
-		i += 1
-		CiTestObj.testCase_id = test_case_id
-		ctx = TestCaseCtx(i, int(test_case_id), logPath)
+		ctx = TestCaseCtx(int(test_case_id), logPath)
 		HTML.testCase_id = test_case_id
 		desc = test.findtext('desc')
 		node = test.findtext('node') if not force_local else 'localhost'
