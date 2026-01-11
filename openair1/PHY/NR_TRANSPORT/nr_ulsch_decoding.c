@@ -295,19 +295,20 @@ int nr_ulsch_decoding(PHY_VARS_gNB *phy_vars_gNB,
     uint32_t offset = 0;
     for (int r = 0; r < TB_parameters.C; r++) {
       nrLDPC_segment_decoding_parameters_t nrLDPC_segment_decoding_parameters = TB_parameters.segments[r];
+      int decode_iter = nrLDPC_segment_decoding_parameters.decode_iterations;
       // Copy c to b in case of decoding success
       if (nrLDPC_segment_decoding_parameters.decodeSuccess) {
         memcpy(harq_process->b + offset,
                harq_process->c[r],
                (harq_process->K >> 3) - (harq_process->F >> 3) - ((harq_process->C > 1) ? 3 : 0));
-        LATSEQ_P("U phy.CBdec--phy.TBdec","::fm%u.sl%u.hqpid%u.segment%u.rnti%u", ulsch->frame, nr_tti_rx, ulsch->harq_pid, r, ulsch->rnti);
+        LATSEQ_P("U phy.CBdec--phy.TBdec","::fm%u.sl%u.hqpid%u.segment%u.rnti%u.iter%u", ulsch->frame, nr_tti_rx, ulsch->harq_pid, r, ulsch->rnti, decode_iter);
       } else {
         LOG_D(PHY, "uplink segment error %d/%d\n", r, harq_process->C);
         LOG_D(PHY, "ULSCH %d in error\n", ULSCH_id);
         if (harq_process->round == 3) {
-          LATSEQ_P("U phy.CBdec--phy.retxdrop","::fm%u.sl%u.hqpid%u.segment%u.nbsegments%u.rnti%u", ulsch->frame, nr_tti_rx, ulsch->harq_pid, r, TB_parameters.C, ulsch->rnti);
+          LATSEQ_P("U phy.CBdec--phy.retxdrop","::fm%u.sl%u.hqpid%u.segment%u.nbsegments%u.rnti%u.iter%u", ulsch->frame, nr_tti_rx, ulsch->harq_pid, r, TB_parameters.C, ulsch->rnti, decode_iter);
         } else {
-          LATSEQ_P("U phy.CBdec--phy.retxdecfail","::fm%u.sl%u.hqpid%u.segment%u.nbsegments%u.rnti%u", ulsch->frame, nr_tti_rx, ulsch->harq_pid, r, TB_parameters.C, ulsch->rnti, harq_process->round);
+          LATSEQ_P("U phy.CBdec--phy.retxdecfail","::fm%u.sl%u.hqpid%u.segment%u.nbsegments%u.rnti%u.iter%u", ulsch->frame, nr_tti_rx, ulsch->harq_pid, r, TB_parameters.C, ulsch->rnti, harq_process->round, decode_iter);
           LATSEQ_P("U phy.retxdecfail--phy.prachpucch","::hqpid%u.rnti%u", ulsch->harq_pid, ulsch->rnti);
         }
       }
