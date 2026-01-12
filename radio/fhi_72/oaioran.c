@@ -102,6 +102,7 @@ void oai_xran_fh_rx_callback(void *pCallbackTag, xran_status_t status)
           AssertFatal(pRbMap != NULL, "(%d:%d:%d)pRbMap == NULL. Aborting.\n", cc_id, tti % XRAN_N_FE_BUF_LEN, ant_id);
 
           for (uint32_t sym_id = 0; sym_id < XRAN_NUM_OF_SYMBOL_PER_SLOT; sym_id++) {
+            LOG_D(HW, "cb pRbMap->nPrbElm %d\n", pRbMap->nPrbElm);
             for (uint32_t idxElm = 0; idxElm < pRbMap->nPrbElm; idxElm++ ) {
               struct xran_prb_elm *pRbElm = &pRbMap->prbMap[idxElm];
               pRbElm->nSecDesc[sym_id] = 0; // number of section descriptors per symbol; M-plane info <supported-section-types>
@@ -265,6 +266,28 @@ static bool is_tdd_ul_symbol(const struct xran_frame_config *frame_conf, int slo
   return frame_conf->sSlotConfig[slot_in_period].nSymbolType[sym_idx] == 1 /* UL */;
 }
 
+/** @brief Check if symbol in slot is DL.
+ *
+ * @param frame_conf xran frame configuration
+ * @param slot the current (absolute) slot (number)
+ * @param sym_idx the current symbol index */
+static bool is_tdd_dl_symbol(const struct xran_frame_config *frame_conf, int slot, int sym_idx)
+{
+  /* in FDD, every symbol is also UL */
+  if (frame_conf->nFrameDuplexType == XRAN_FDD)
+    return true;
+  int tdd_period = frame_conf->nTddPeriod;
+  int slot_in_period = slot % tdd_period;
+  /* check if symbol is UL */
+  return frame_conf->sSlotConfig[slot_in_period].nSymbolType[sym_idx] == 0 /* DL */;
+}
+
+/** @brief Check if current slot is guard/mixed */
+static bool is_tdd_guard_slot(const struct xran_frame_config *frame_conf, int slot)
+{
+  return (is_tdd_dl_symbol(frame_conf, slot, 0) && is_tdd_ul_symbol(frame_conf, slot,  XRAN_NUM_OF_SYMBOL_PER_SLOT - 1));
+}
+
 /** @brief Check if current slot is DL or guard/mixed without UL (i.e., current
  * slot is not UL). */
 static bool is_tdd_dl_guard_slot(const struct xran_frame_config *frame_conf, int slot)
@@ -368,86 +391,87 @@ int xran_fh_rx_read_slot(ru_info_t *ru, int *frame, int *slot)
         uint8_t *pPrbMapData = bufs->dstcp[ant_id % nb_rx_per_ru][tti % XRAN_N_FE_BUF_LEN].pBuffers->pData;
         struct xran_prb_map *pPrbMap = (struct xran_prb_map *)pPrbMapData;
 
-        struct xran_prb_elm *pRbElm = &pPrbMap->prbMap[0];
-#ifdef E_RELEASE
-        struct xran_section_desc *p_sec_desc = pRbElm->p_sec_desc[sym_idx][0];
-#elif defined F_RELEASE
-        struct xran_section_desc *p_sec_desc = &pRbElm->sec_desc[sym_idx][0];
-#endif
-        uint32_t one_rb_size =
-            (((pRbElm->iqWidth == 0) || (pRbElm->iqWidth == 16)) ? (N_SC_PER_PRB * 2 * 2) : (3 * pRbElm->iqWidth + 1));
-        if (fh_init->mtu < pRbElm->nRBSize * one_rb_size)
-          pData = bufs->dst[ant_id % nb_rx_per_ru][tti % XRAN_N_FE_BUF_LEN]
-                      .pBuffers[sym_idx % XRAN_NUM_OF_SYMBOL_PER_SLOT]
-                      .pData;
-        else
-          pData = p_sec_desc->pData;
-        ptr = pData;
-        pos = (int32_t *)(start_ptr + (4 * sym_idx * fftsize));
-        if (ptr == NULL || pos == NULL)
-          continue;
-
         struct xran_prb_map *pRbMap = pPrbMap;
+        for (int idxElm = 0; idxElm < pRbMap->nPrbElm; idxElm++) {
+          struct xran_prb_elm *pRbElm = &pRbMap->prbMap[idxElm];
+#ifdef E_RELEASE
+          struct xran_section_desc *p_sec_desc = pRbElm->p_sec_desc[sym_idx][0];
+          uint32_t one_rb_size =
+              (((pRbElm->iqWidth == 0) || (pRbElm->iqWidth == 16)) ? (N_SC_PER_PRB * 2 * 2) : (3 * pRbElm->iqWidth + 1));
+          if (fh_init->mtu < pRbElm->nRBSize * one_rb_size)
+            pData = bufs->dst[ant_id % nb_rx_per_ru][tti % XRAN_N_FE_BUF_LEN]
+                        .pBuffers[sym_idx % XRAN_NUM_OF_SYMBOL_PER_SLOT]
+                        .pData;
+          else
+            pData = p_sec_desc->pData;
+#elif defined F_RELEASE
+          struct xran_section_desc *p_sec_desc = &pRbElm->sec_desc[sym_idx][0];
+          pData = p_sec_desc->pData;
+#endif 
+          ptr = pData;
+          pos = (int32_t *)(start_ptr + (4 * sym_idx * fftsize));
+          if (ptr == NULL || pos == NULL)
+            continue;
 
-        uint32_t idxElm = 0;
-        uint8_t *src = (uint8_t *)ptr;
+          uint8_t *src = (uint8_t *)ptr;
 
-        LOG_D(HW, "pRbMap->nPrbElm %d\n", pRbMap->nPrbElm);
-        for (idxElm = 0; idxElm < pRbMap->nPrbElm; idxElm++) {
-          LOG_D(HW,
-                "prbMap[%d] : PRBstart %d nPRBs %d\n",
-                idxElm,
-                pRbMap->prbMap[idxElm].nRBStart,
-                pRbMap->prbMap[idxElm].nRBSize);
-          pRbElm = &pRbMap->prbMap[idxElm];
-          int pos_len = 0;
-          int neg_len = 0;
+          LOG_D(HW, "rx pRbMap->nPrbElm %d\n", pRbMap->nPrbElm);
 
-          if (pRbElm->nRBStart < (nPRBs >> 1)) // there are PRBs left of DC
-            neg_len = min((nPRBs * 6) - (pRbElm->nRBStart * 12), pRbElm->nRBSize * N_SC_PER_PRB);
-          pos_len = (pRbElm->nRBSize * N_SC_PER_PRB) - neg_len;
+          // The following 3 lines are needed for PrbMapBySymbol. Also, it is in xran sample code that handles more general case. 
+          // It has no side effect to slot based PrbMap. 
+          if (sym_idx >= pRbElm->nStartSymb && sym_idx < pRbElm->nStartSymb + pRbElm->numSymb) {
+            if (!p_sec_desc->pCtrl)
+              continue;
+            int pos_len = 0;
+            int neg_len = 0;
+            int num_prbu = p_sec_desc->num_prbu;
+            int start_prbu = p_sec_desc->start_prbu;
+            if (start_prbu < (nPRBs >> 1)) // there are PRBs left of DC
+              neg_len = min((nPRBs * 6) - (start_prbu * 12), num_prbu * N_SC_PER_PRB);
+            pos_len = (num_prbu * N_SC_PER_PRB) - neg_len;
 
-          src = pData;
-          // Calculation of the pointer for the section in the buffer.
-          // positive half
-          uint8_t *dst1 = (uint8_t *)(pos + (neg_len == 0 ? ((pRbElm->nRBStart * N_SC_PER_PRB) - (nPRBs * 6)) : 0));
-          // negative half
-          uint8_t *dst2 = (uint8_t *)(pos + (pRbElm->nRBStart * N_SC_PER_PRB) + fftsize - (nPRBs * 6));
-          int32_t local_dst[pRbElm->nRBSize * N_SC_PER_PRB] __attribute__((aligned(64)));
-          if (pRbElm->compMethod == XRAN_COMPMETHOD_NONE) {
-            // NOTE: gcc 11 knows how to generate AVX2 for this!
-            for (idx = 0; idx < pRbElm->nRBSize * N_SC_PER_PRB * 2; idx++)
-              ((int16_t *)local_dst)[idx] = ((int16_t)ntohs(((uint16_t *)src)[idx])) >> 2;
-            memcpy((void *)dst2, (void *)local_dst, neg_len * 4);
-            memcpy((void *)dst1, (void *)&local_dst[neg_len], pos_len * 4);
-          } else if (pRbElm->compMethod == XRAN_COMPMETHOD_BLKFLOAT) {
+            src = pData;
+            // Calculation of the pointer for the section in the buffer.
+            // positive half
+            uint8_t *dst1 = (uint8_t *)(pos + (neg_len == 0 ? ((start_prbu * N_SC_PER_PRB) - (nPRBs * 6)) : 0));
+            // negative half
+            uint8_t *dst2 = (uint8_t *)(pos + (start_prbu * N_SC_PER_PRB) + fftsize - (nPRBs * 6));
+            int32_t local_dst[num_prbu * N_SC_PER_PRB] __attribute__((aligned(64)));
+            if (pRbElm->compMethod == XRAN_COMPMETHOD_NONE) {
+              // NOTE: gcc 11 knows how to generate AVX2 for this!
+              for (idx = 0; idx < num_prbu * N_SC_PER_PRB * 2; idx++)
+                ((int16_t *)local_dst)[idx] = ((int16_t)ntohs(((uint16_t *)src)[idx])) >> 2;
+              memcpy((void *)dst2, (void *)local_dst, neg_len * 4);
+              memcpy((void *)dst1, (void *)&local_dst[neg_len], pos_len * 4);
+            } else if (pRbElm->compMethod == XRAN_COMPMETHOD_BLKFLOAT) {
 #if defined(__i386__) || defined(__x86_64__)
-            struct xranlib_decompress_request bfp_decom_req = {};
-            struct xranlib_decompress_response bfp_decom_rsp = {};
+              struct xranlib_decompress_request bfp_decom_req = {};
+              struct xranlib_decompress_response bfp_decom_rsp = {};
 
-            int16_t payload_len = (3 * pRbElm->iqWidth + 1) * pRbElm->nRBSize;
+              int16_t payload_len = (3 * pRbElm->iqWidth + 1) * num_prbu;
 
-            bfp_decom_req.data_in = (int8_t *)src;
-            bfp_decom_req.numRBs = pRbElm->nRBSize;
-            bfp_decom_req.len = payload_len;
-            bfp_decom_req.compMethod = pRbElm->compMethod;
-            bfp_decom_req.iqWidth = pRbElm->iqWidth;
+              bfp_decom_req.data_in = (int8_t *)src;
+              bfp_decom_req.numRBs = num_prbu;
+              bfp_decom_req.len = payload_len;
+              bfp_decom_req.compMethod = pRbElm->compMethod;
+              bfp_decom_req.iqWidth = pRbElm->iqWidth;
 
-            bfp_decom_rsp.data_out = (int16_t *)local_dst;
-            bfp_decom_rsp.len = 0;
+              bfp_decom_rsp.data_out = (int16_t *)local_dst;
+              bfp_decom_rsp.len = 0;
 
-            xranlib_decompress_avx512(&bfp_decom_req, &bfp_decom_rsp);
+              xranlib_decompress_avx512(&bfp_decom_req, &bfp_decom_rsp);
 #elif defined(__arm__) || defined(__aarch64__)
-            armral_bfp_decompression(pRbElm->iqWidth, pRbElm->nRBSize, (int8_t *)src, (int16_t *)local_dst);
+              armral_bfp_decompression(pRbElm->iqWidth, num_prbu, (int8_t *)src, (int16_t *)local_dst);
 #else
-            AssertFatal(1 == 0, "BFP compression not supported on this architecture");
+              AssertFatal(1 == 0, "BFP compression not supported on this architecture");
 #endif
-            memcpy((void *)dst2, (void *)local_dst, neg_len * 4);
-            memcpy((void *)dst1, (void *)&local_dst[neg_len], pos_len * 4);
-            outcnt++;
-          } else {
-            printf("pRbElm->compMethod == %d is not supported\n", pRbElm->compMethod);
-            exit(-1);
+              memcpy((void *)dst2, (void *)local_dst, neg_len * 4);
+              memcpy((void *)dst1, (void *)&local_dst[neg_len], pos_len * 4);
+              outcnt++;
+            } else {
+              printf("pRbElm->compMethod == %d is not supported\n", pRbElm->compMethod);
+              exit(-1);
+            }
           }
         }
       } // sym_ind
@@ -529,20 +553,50 @@ int xran_fh_tx_send_slot(ru_info_t *ru, int frame, int slot, uint64_t timestamp)
 
         struct xran_prb_map *pRbMap = pPrbMap;
         uint32_t idxElm = 0;
+        int32_t sym_id = sym_idx % XRAN_NUM_OF_SYMBOL_PER_SLOT;
 
         LOG_D(HW, "pRbMap->nPrbElm %d\n", pRbMap->nPrbElm);
         for (idxElm = 0; idxElm < pRbMap->nPrbElm; idxElm++) {
           LOG_D(HW, "prbMap[%d] : PRBstart %d nPRBs %d\n", idxElm, pRbMap->prbMap[idxElm].nRBStart, pRbMap->prbMap[idxElm].nRBSize);
+          struct xran_section_desc *p_sec_desc = NULL;
           pRbElm = &pRbMap->prbMap[idxElm];
-          if (first) {
-            // ant_id / no of antenna per beam gives the beam_nb
-            pRbElm->nBeamIndex =
-                ru->beam_id[ant_id / (ru->nb_rx / ru->num_beams_period)][slot * XRAN_NUM_OF_SYMBOL_PER_SLOT + sym_idx];
-            // In phy-f-1.0/fhi_lib/lib/api/xran_pkt_cp.h, beamId:15 is of 15bit. -1 set extension bit ef:1 to 1 mistakenly.
-            if (pRbElm->nBeamIndex == -1) {
-              pRbElm->nBeamIndex = 0;
-            } else {
-              first = 0;
+#ifdef F_RELEASE
+          p_sec_desc = &pRbElm->sec_desc[sym_id][0];
+          // For Liteon FR2 with RunSlotPrbMapBySymbolEnable xran_prb_map will have xran_prb_elm prbMap[14], each idxElm matches to sym_idx.
+          if (fh_cfg->RunSlotPrbMapBySymbolEnable) {
+            if (sym_idx >= pRbElm->nStartSymb && sym_idx < pRbElm->nStartSymb + pRbElm->numSymb) {
+              if (!p_sec_desc->pCtrl)
+                continue;
+              LOG_D(HW,
+                    "prbMap[%d] : PRBstart %d:%d nPRBs %d:%d nSectId %d sym_idx %d\n",
+                    idxElm,
+                    pRbMap->prbMap[idxElm].nRBStart, pRbMap->prbMap[idxElm].UP_nRBStart,
+                    pRbMap->prbMap[idxElm].nRBSize, pRbMap->prbMap[idxElm].UP_nRBSize,
+                    pRbMap->prbMap[idxElm].nSectId, sym_idx
+                    );
+
+              // ant_id / no of antenna per beam gives the beam_nb
+              pRbElm->nBeamIndex = ru->beam_id[ant_id / (ru->nb_rx / ru->num_beams_period)][slot * XRAN_NUM_OF_SYMBOL_PER_SLOT + sym_idx];
+              // In phy-f-1.0/fhi_lib/lib/api/xran_pkt_cp.h, beamId:15 is of 15bit. -1 set extension bit ef:1 to 1 mistakenly.
+              if (pRbElm->nBeamIndex == -1)
+                pRbElm->nBeamIndex = 0;
+            }
+          }
+          else {
+#elif defined E_RELEASE
+          p_sec_desc = pRbElm->p_sec_desc[sym_id][0];
+          {
+#endif
+            if (first) {
+              // ant_id / no of antenna per beam gives the beam_nb
+              pRbElm->nBeamIndex =
+                  ru->beam_id[ant_id / (ru->nb_rx / ru->num_beams_period)][slot * XRAN_NUM_OF_SYMBOL_PER_SLOT + sym_idx];
+              // In phy-f-1.0/fhi_lib/lib/api/xran_pkt_cp.h, beamId:15 is of 15bit. -1 set extension bit ef:1 to 1 mistakenly.
+              if (pRbElm->nBeamIndex == -1) {
+                pRbElm->nBeamIndex = 0;
+              } else {
+                first = 0;
+              }
             }
           }
         }
@@ -558,6 +612,36 @@ int xran_fh_tx_send_slot(ru_info_t *ru, int frame, int slot, uint64_t timestamp)
       if (!is_tdd_dl_guard_slot(frame_conf, slot)) {
         continue;
       }
+
+#ifdef F_RELEASE
+      // For Liteon FR2 with RunSlotPrbMapBySymbolEnable. Set nPrbElm if beam_id = -1 for all downlink symbols
+      if (fh_cfg->RunSlotPrbMapBySymbolEnable) {
+        bool beam_used = false;
+        uint8_t *pPrbMapData = bufs->srccp[ant_id % nb_tx_per_ru][tti % XRAN_N_FE_BUF_LEN].pBuffers->pData;
+        struct xran_prb_map *pPrbMap = (struct xran_prb_map *)pPrbMapData;
+        struct xran_prb_map *pRbMap = pPrbMap;
+        int32_t dl_sym_end = 0;
+        for (int32_t sym_idx = 0; sym_idx < XRAN_NUM_OF_SYMBOL_PER_SLOT; sym_idx++) {
+          if (is_tdd_dl_symbol(frame_conf, slot, sym_idx)) {
+            if (ru->beam_id[ant_id / (ru->nb_tx / ru->num_beams_period)][slot * XRAN_NUM_OF_SYMBOL_PER_SLOT+ sym_idx] != -1)
+              beam_used |= true;
+          }
+          else {
+              dl_sym_end = sym_idx;
+              break;
+          }
+        }
+        if (is_tdd_guard_slot(frame_conf, slot))
+          pRbMap->nPrbElm = dl_sym_end;
+        else
+          pRbMap->nPrbElm = XRAN_NUM_OF_SYMBOL_PER_SLOT;
+        if (!beam_used) {
+          pRbMap->nPrbElm = 0;
+          continue;
+        }
+      }
+#endif
+
       // This loop would better be more inner to avoid confusion and maybe also errors.
       for (int32_t sym_idx = 0; sym_idx < XRAN_NUM_OF_SYMBOL_PER_SLOT; sym_idx++) {
         /* the callback is for mixed and UL slots. In mixed, we have to
@@ -587,27 +671,46 @@ int xran_fh_tx_send_slot(ru_info_t *ru, int frame, int slot, uint64_t timestamp)
           for (idxElm = 0; idxElm < pRbMap->nPrbElm; idxElm++) {
             struct xran_section_desc *p_sec_desc = NULL;
             p_prbMapElm = &pRbMap->prbMap[idxElm];
-            if (sym_idx == 0) {
-              // ant_id / no of antenna per beam gives the beam_nb
-              p_prbMapElm->nBeamIndex = ru->beam_id[ant_id / (ru->nb_tx / ru->num_beams_period)][slot * XRAN_NUM_OF_SYMBOL_PER_SLOT];
-              // In phy-f-1.0/fhi_lib/lib/api/xran_pkt_cp.h, beamId:15 is of 15bit. -1 set extension bit ef:1 to 1 mistakenly.
-              if (p_prbMapElm->nBeamIndex == -1)
-                p_prbMapElm->nBeamIndex = 0;
-            }
-
-            // assumes one fragment per symbol
-#ifdef E_RELEASE
-            p_sec_desc = p_prbMapElm->p_sec_desc[sym_id][0];
-#elif F_RELEASE
+#ifdef F_RELEASE
             p_sec_desc = &p_prbMapElm->sec_desc[sym_id][0];
-#endif
-
-            dst = xran_add_hdr_offset(dst, p_prbMapElm->compMethod);
-
             if (p_sec_desc == NULL) {
               printf("p_sec_desc == NULL\n");
               exit(-1);
             }
+            // For Liteon FR2 with RunSlotPrbMapBySymbolEnable xran_prb_map will have xran_prb_elm prbMap[14], each idxElm matches to sym_idx.
+            if (fh_cfg->RunSlotPrbMapBySymbolEnable) {
+              /* skip, if not scheduled */
+              if(sym_id < p_prbMapElm->nStartSymb || sym_id >= p_prbMapElm->nStartSymb + p_prbMapElm->numSymb){
+                  p_sec_desc->iq_buffer_offset = 0;
+                  p_sec_desc->iq_buffer_len    = 0;
+                  continue;
+              }
+              // ant_id / no of antenna per beam gives the beam_nb
+              p_prbMapElm->nBeamIndex = ru->beam_id[ant_id / (ru->nb_tx / ru->num_beams_period)][slot * XRAN_NUM_OF_SYMBOL_PER_SLOT+ sym_idx];
+              // In phy-f-1.0/fhi_lib/lib/api/xran_pkt_cp.h, beamId:15 is of 15bit. -1 set extension bit ef:1 to 1 mistakenly.
+              if (p_prbMapElm->nBeamIndex == -1)
+                p_prbMapElm->nBeamIndex = 0;
+            }
+            else {
+#elif defined E_RELEASE
+            p_sec_desc = p_prbMapElm->p_sec_desc[sym_id][0];
+            if (p_sec_desc == NULL) {
+              printf("p_sec_desc == NULL\n");
+              exit(-1);
+            }
+            {
+#endif
+              if (sym_idx == 0) {
+                // ant_id / no of antenna per beam gives the beam_nb
+                p_prbMapElm->nBeamIndex = ru->beam_id[ant_id / (ru->nb_tx / ru->num_beams_period)][slot * XRAN_NUM_OF_SYMBOL_PER_SLOT];
+                // In phy-f-1.0/fhi_lib/lib/api/xran_pkt_cp.h, beamId:15 is of 15bit. -1 set extension bit ef:1 to 1 mistakenly.
+                if (p_prbMapElm->nBeamIndex == -1)
+                  p_prbMapElm->nBeamIndex = 0;
+              }
+            }
+
+            dst = xran_add_hdr_offset(dst, p_prbMapElm->compMethod);
+
             uint16_t *dst16 = (uint16_t *)dst;
 
             int pos_len = 0;
