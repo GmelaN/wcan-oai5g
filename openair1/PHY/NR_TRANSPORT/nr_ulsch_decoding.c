@@ -306,10 +306,10 @@ int nr_ulsch_decoding(PHY_VARS_gNB *phy_vars_gNB,
         LOG_D(PHY, "uplink segment error %d/%d\n", r, harq_process->C);
         LOG_D(PHY, "ULSCH %d in error\n", ULSCH_id);
         if (harq_process->round == 3) {
-          LATSEQ_P("U phy.CBdec--phy.retxdrop","::fm%u.sl%u.hqpid%u.segment%u.nbsegments%u.rnti%u.iter%u", ulsch->frame, nr_tti_rx, ulsch->harq_pid, r, TB_parameters.C, ulsch->rnti, decode_iter);
+          LATSEQ_P("U phy.CBdec--phy.retxdrop","::fm%u.sl%u.hqpid%u.segment%u.nbsegments%u.rnti%u.hqround%u.iter%u", ulsch->frame, nr_tti_rx, ulsch->harq_pid, r, TB_parameters.C, ulsch->rnti, harq_process->round, decode_iter);
         } else {
-          LATSEQ_P("U phy.CBdec--phy.retxdecfail","::fm%u.sl%u.hqpid%u.segment%u.nbsegments%u.rnti%u.iter%u", ulsch->frame, nr_tti_rx, ulsch->harq_pid, r, TB_parameters.C, ulsch->rnti, harq_process->round, decode_iter);
-          LATSEQ_P("U phy.retxdecfail--phy.prachpucch","::hqpid%u.rnti%u", ulsch->harq_pid, ulsch->rnti);
+          LATSEQ_P("U phy.CBdec--phy.retxdecfail","::fm%u.sl%u.hqpid%u.segment%u.nbsegments%u.rnti%u.hqround%u.iter%u", ulsch->frame, nr_tti_rx, ulsch->harq_pid, r, TB_parameters.C, ulsch->rnti, harq_process->round, decode_iter);
+          LATSEQ_P("U phy.retxdecfail--phy.prachpucch","::fm%u.sl%u.hqpid%u.rnti%u", ulsch->frame, nr_tti_rx, ulsch->harq_pid, ulsch->rnti);
         }
       }
       offset += ((harq_process->K >> 3) - (harq_process->F >> 3) - ((harq_process->C > 1) ? 3 : 0));
